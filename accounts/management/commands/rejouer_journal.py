@@ -10,7 +10,7 @@ INSTANT = "%Y-%m-%dT%H:%M"
 
 class Command(BaseCommand):
     help = ("Après une restauration de la base : rejoue dans l’ordre les suppressions, désinscriptions, "
-            "réabonnements et déconnexions d’OpenRouter et de treg du journal des comptes postérieurs à l’instant de la "
+            "réabonnements et déconnexions d’OpenRouter, de treg et des assistants du journal des comptes postérieurs à l’instant de la "
             "sauvegarde (docs/restauration.md). Aucun mail ne part. La sortie ne nomme les comptes que par leur clé.")
 
     def add_arguments(self, parser):
@@ -56,6 +56,10 @@ class Command(BaseCommand):
             from treg.models import TregKey
             done = TregKey.objects.filter(user_id=user.pk, connected_at__lt=entry.at).exists()
             text, plan = "déconnecté de treg", "à déconnecter de treg"
+        elif entry.kind == journal.ASSISTANT_DISCONNECTION:
+            from assistant.models import Grant
+            done = Grant.objects.filter(user_id=user.pk, created_at__lt=entry.at).exists()
+            text, plan = "déconnecté de ses assistants", "à déconnecter de ses assistants"
         else:
             done, text, plan = user.status == User.Status.UNSUBSCRIBED, "réabonné", "à réabonner"
         if not done:
@@ -73,6 +77,9 @@ class Command(BaseCommand):
         elif entry.kind == journal.TREG_DISCONNECTION:
             from treg import keys as treg_keys
             treg_keys.disconnect(user, before=entry.at, replay=True)
+        elif entry.kind == journal.ASSISTANT_DISCONNECTION:
+            from assistant import oauth
+            oauth.disconnect(user, before=entry.at, replay=True)
         else:
             unsubscribe.resume_mails(user, replay=True)
         self.stdout.write(f"{head} : compte {key} {text}.")

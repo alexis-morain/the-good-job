@@ -35,6 +35,7 @@ INSTALLED_APPS = [
     "supervision",
     "treg",
     "contacts",
+    "assistant",
 ]
 
 MIDDLEWARE = [

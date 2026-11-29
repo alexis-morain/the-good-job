@@ -1,0 +1,62 @@
+{% extends "onboarding/account.html" %}
+{% block title %}Brancher votre assistant, The Good Job{% endblock %}
+{% block page %}
+<div class="question plug">
+  <h1 class="question__title">Brancher votre assistant</h1>
+  <p class="lede">Claude ou ChatGPT peuvent lire vos offres notées, donner vos avis, préparer vos messages et noter
+    vos candidatures envoyées. The Good Job n’envoie jamais rien : c’est votre assistant qui écrit et envoie, avec
+    votre accord.</p>
+  {% if not finished %}
+  <p class="notice" role="status">Terminez d’abord le questionnaire : sans offres notées, votre assistant n’aurait
+    rien à lire.</p>
+  {% endif %}
+  <div class="field plug__url">
+    <label class="field-label" for="connector-url">Adresse du connecteur</label>
+    <input class="input" id="connector-url" type="text" value="{{ connector_url }}" readonly>
+    <button class="button button--secondary" type="button" data-copy="connector-url" hidden>Copier l’adresse</button>
+  </div>
+  <ol class="education">
+    <li class="education__point">
+      <h2 class="education__heading">Avec Claude</h2>
+      <p>Sur claude.ai, ouvrez Paramètres, puis Connecteurs, et choisissez «&nbsp;Ajouter un connecteur
+        personnalisé&nbsp;». Nommez-le The Good Job, collez l’adresse ci-dessus, puis cliquez sur «&nbsp;Se
+        connecter&nbsp;». Il faut une offre payante de Claude.</p>
+    </li>
+    <li class="education__point">
+      <h2 class="education__heading">Avec ChatGPT</h2>
+      <p>Ouvrez Paramètres, puis Applications et connecteurs, Paramètres avancés, et activez le mode développeur.
+        Créez un connecteur, collez l’adresse ci-dessus et choisissez l’authentification OAuth. Dans une
+        conversation, activez-le depuis le menu «&nbsp;+&nbsp;».</p>
+    </li>
+    <li class="education__point">
+      <h2 class="education__heading">L’accord</h2>
+      <p>Votre assistant vous renvoie ici : connectez-vous avec votre code, vérifiez son nom et son adresse de
+        retour, puis autorisez l’accès. Vous pouvez le déconnecter quand vous voulez.</p>
+    </li>
+    <li class="education__point">
+      <h2 class="education__heading">À demander</h2>
+      <ul class="plug__prompts">
+        <li>«&nbsp;Quelles sont mes nouvelles offres depuis hier, notées 7 ou plus ?&nbsp;»</li>
+        <li>«&nbsp;Résume les offres que j’ai mises en peut-être et dis-moi lesquelles valent un oui.&nbsp;»</li>
+        <li>«&nbsp;Prépare un message pour l’offre de médiation à Lyon, puis ouvre-le dans ma messagerie.&nbsp;»</li>
+        <li>«&nbsp;J’ai envoyé ma candidature à cette offre : note-la comme envoyée.&nbsp;»</li>
+      </ul>
+    </li>
+  </ol>
+  {% if connections %}
+  <h2 class="plug__heading">Vos assistants connectés</h2>
+  <ul class="my-data__assistants">
+    {% for grant in connections %}
+    <li class="my-data__assistant">
+      <span>«&nbsp;{{ grant.client.name }}&nbsp;», connecté le {{ grant.created_at|date:"j F Y" }}.</span>
+      <form method="post" action="{% url 'assistant:disconnect' grant.pk %}">
+        {% csrf_token %}<input type="hidden" name="retour" value="assistant">
+        <button class="button button--secondary" type="submit">Déconnecter<span
+          class="visually-hidden"> {{ grant.client.name }}</span></button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</div>
+{% endblock %}

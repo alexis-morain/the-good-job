@@ -607,8 +607,14 @@ def my_data(request):
         "section": "data", "profile": profile, "cv_rows": cv.describe(profile.cv_profile),
         "team": request.user.is_staff or request.user.is_superuser, **_key_row(request.user),
         "treg": treg_keys.state(request.user), "people_found": _people_found(request.user),
-        "offer_days": OFFER_DAYS,
+        "offer_days": OFFER_DAYS, "assistants": _assistants(request.user),
         **_summary_card(request, profile)})
+
+
+def _assistants(user):
+    from assistant.views import connections  # the assistant app builds on onboarding
+
+    return connections(user)
 
 
 def _people_found(user):

@@ -1233,3 +1233,14 @@ main:has(.sort) { overflow-x: clip; }  /* a sheet flying off must not widen the 
 .education + form { margin-top: var(--space-6); }
 .education__point, .tutorial > li { padding-top: var(--space-4); border-top: 1px solid var(--line); }
 .education__heading { font-size: var(--size-m); margin-bottom: var(--space-1); }
+
+/* « Brancher votre assistant » and the connections in « Mes données ». */
+.plug__url { margin-top: var(--space-6); display: grid; gap: var(--space-2); }
+.plug__url .input { font-family: var(--font-mono, ui-monospace, monospace); }
+.plug__url .button { justify-self: start; }
+.plug__prompts { margin: var(--space-2) 0 0; padding-left: var(--space-5); display: grid; gap: var(--space-2); }
+.plug__heading { margin-top: var(--space-8); font-size: var(--size-m); }
+.my-data__assistants { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-3); }
+.plug__heading + .my-data__assistants { margin-top: var(--space-3); }
+.my-data__assistant { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
+.consent .question__actions { flex-wrap: wrap; }

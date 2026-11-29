@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}, The Good Job{% endblock %}
+{% block content %}
+<div class="question">
+  <h1 class="question__title">{{ title }}</h1>
+  <p class="lede">{{ text }}</p>
+  <p class="muted small">Pour brancher votre assistant, suivez les étapes de
+    <a href="{% url 'assistant:plug' %}">«&nbsp;Brancher votre assistant&nbsp;»</a>.</p>
+</div>
+{% endblock %}

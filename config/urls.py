@@ -15,4 +15,5 @@ urlpatterns = [
     path("", include("matching.urls")),
     path("", include("treg.urls")),
     path("", include("contacts.urls")),
+    path("", include("assistant.urls")),
 ]

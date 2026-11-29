@@ -43,6 +43,14 @@ class PrivacyPageTests(TestCase):
             with self.subTest(wanted=wanted):
                 self.assertIn(wanted, page)
 
+    def test_connected_assistants_say_what_leaves_and_for_how_long(self):
+        from assistant import oauth
+
+        page = text(self.client.get(PRIVACY))
+        self.assertIn("Assistants connectés", page)
+        self.assertIn(f"{oauth.REFRESH_TTL.days} jours", page)
+        self.assertIn("jamais votre CV", page)
+
     def test_backups_say_where_they_go_and_for_how_long(self):
         page = text(self.client.get(PRIVACY))
         for wanted in ("Cloudflare R2", "Union européenne", f"gardée {BACKUP_DAYS} jours",

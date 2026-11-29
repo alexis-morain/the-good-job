@@ -286,7 +286,9 @@ class OneClickTests(UnsubscribeTestCase):
 
         exempt = {f"{view.__module__}.{view.__name__}" for view in callbacks(get_resolver().url_patterns)
                   if getattr(view, "csrf_exempt", False)}
-        self.assertEqual(exempt, {"accounts.views.unsubscribe_one_click"})
+        # Plus the connector's endpoints, which read neither cookie nor session (plan 2026-11-29, S6 and S7).
+        self.assertEqual(exempt, {"accounts.views.unsubscribe_one_click", "assistant.views.register",
+                                  "assistant.views.token", "assistant.views.revoke", "assistant.mcp.endpoint"})
 
 
 class LogRedactionTests(SimpleTestCase):

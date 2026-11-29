@@ -54,7 +54,7 @@ class JournalFileTests(JournalTestMixin, SimpleTestCase):
 
     def test_kinds(self):
         self.assertEqual(journal.KINDS, ("suppression", "desinscription", "reabonnement", "deconnexion_openrouter",
-                                         "deconnexion_treg"))
+                                         "deconnexion_treg", "deconnexion_assistant"))
 
     def test_lines_are_appended_in_order(self):
         journal.record(journal.UNSUBSCRIPTION, 1, EMAIL, now=NOW)

@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Connecter {{ client.name }}, The Good Job{% endblock %}
+{% block content %}
+<div class="question consent">
+  {% if finished %}
+  <h1 class="question__title">Connecter «&nbsp;{{ client.name }}&nbsp;» à votre compte ?</h1>
+  <p class="lede">Un assistant qui se présente sous ce nom demande l’accès à votre compte The Good Job. Une fois
+    l’accès accordé, vous serez renvoyé vers <strong>{{ host }}</strong>. Si ce n’est pas l’adresse de votre
+    assistant, refusez.</p>
+  <ol class="education">
+    <li class="education__point">
+      <h2 class="education__heading">Ce qu’il pourra lire</h2>
+      <p>Vos offres notées, leurs résumés et leurs notes, votre synthèse et vos critères, vos avis, le suivi de vos
+        candidatures et les personnes déjà trouvées. Jamais votre CV ni le texte complet des offres.</p>
+    </li>
+    <li class="education__point">
+      <h2 class="education__heading">Ce qu’il pourra faire</h2>
+      <p>Donner vos avis, suivre vos candidatures, préparer un message (sur votre clé OpenRouter, {{ messages_per_day }}
+        par jour au plus) et chercher qui recrute (sur votre clé treg, aux mêmes plafonds que sur le site). The Good
+        Job n’envoie jamais de candidature : c’est votre assistant qui le fait, avec votre accord.</p>
+    </li>
+    <li class="education__point">
+      <h2 class="education__heading">Où vont vos données</h2>
+      <p>Ce que l’assistant lit part chez son fournisseur, que vous avez choisi. Vous pouvez le déconnecter quand
+        vous voulez dans «&nbsp;Mes données&nbsp;».</p>
+    </li>
+  </ol>
+  <form class="question__actions" method="post" action="{% url 'assistant:consent' %}">
+    {% csrf_token %}
+    <input type="hidden" name="demande" value="{{ request_id }}">
+    <button class="button" type="submit" name="decision" value="accorder">Autoriser l’accès</button>
+    <button class="button button--secondary" type="submit" name="decision" value="refuser">Refuser</button>
+  </form>
+  {% else %}
+  <h1 class="question__title">Terminez d’abord votre questionnaire</h1>
+  <p class="lede">«&nbsp;{{ client.name }}&nbsp;» demande l’accès à votre compte, mais vous n’avez pas encore d’offres
+    notées. Terminez le questionnaire, puis recommencez la connexion depuis votre assistant.</p>
+  <div class="question__actions"><a class="button" href="{{ resume_url }}">Reprendre le questionnaire</a></div>
+  {% endif %}
+</div>
+{% endblock %}

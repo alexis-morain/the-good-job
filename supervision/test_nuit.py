@@ -60,12 +60,13 @@ class StepTableTests(NuitBase):
 
     def test_business_monday(self):
         self.assertEqual(self.names("nuit", MONDAY), ["collecte", "collecte_wttj", "notation", "purge_offres",
-                                                      "purge_login_codes", "purge_journal", "clearsessions",
+                                                      "purge_login_codes", "purge_journal", "purge_assistant",
+                                                      "clearsessions",
                                                       "purge_taskruns"])
 
     def test_saturday_adds_the_learned_summary_and_skips_collection(self):
         self.assertEqual(self.names("nuit", SATURDAY), ["purge_offres", "purge_login_codes", "purge_journal",
-                                                        "clearsessions", "purge_taskruns", "synthese_apprise"])
+                                                        "purge_assistant", "clearsessions", "purge_taskruns", "synthese_apprise"])
         run = TaskRun.objects.get()
         states = {s["name"]: s["status"] for s in run.steps}
         self.assertEqual(states["collecte"], "skipped")
@@ -119,7 +120,7 @@ class JournalTests(NuitBase):
         self.assertIn("n’est pas installé", states["collecte"]["error"])
         self.assertEqual([name for name, step in states.items() if step["status"] == "ok"],
                          ["collecte_wttj", "notation", "purge_offres", "purge_login_codes", "purge_journal",
-                          "clearsessions", "purge_taskruns"])
+                          "purge_assistant", "clearsessions", "purge_taskruns"])
 
     def test_failure_does_not_stop_the_next_steps(self):
         recorder = Recorder(failing={"notation": CommandError("Notation incomplète (1 en échec)")})
@@ -183,7 +184,8 @@ class DryRunTests(NuitBase):
     def test_dry_run_passes_dry_run_and_writes_nothing(self):
         recorder, _ = self.nuit("nuit", "--dry-run", "--date", MONDAY)
         # collecte is skipped: its --dry-run still runs the actor, which marks the offers as seen
-        self.assertEqual(recorder.names, ["notation", "purge_offres", "purge_login_codes", "purge_journal"])
+        self.assertEqual(recorder.names, ["notation", "purge_offres", "purge_login_codes", "purge_journal",
+                                          "purge_assistant"])
         for _, args in recorder.calls:
             self.assertEqual(args, ("--dry-run",))
         self.assertFalse(TaskRun.objects.exists())

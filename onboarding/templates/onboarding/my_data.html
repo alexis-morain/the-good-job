@@ -70,6 +70,29 @@
         <a href="{% url 'treg:connect' %}">Brancher treg</a></dd>
       {% endif %}
     </div>
+    <div class="my-data__row" id="assistants">
+      <dt>Assistants connectés</dt>
+      {% if assistants %}
+      <dd>
+        <ul class="my-data__assistants">
+          {% for grant in assistants %}
+          <li class="my-data__assistant">
+            <span>«&nbsp;{{ grant.client.name }}&nbsp;», connecté le {{ grant.created_at|date:"j F Y" }}{% if grant.last_used_at %},
+              dernier appel le {{ grant.last_used_at|date:"j F Y" }}{% endif %}.</span>
+            <form method="post" action="{% url 'assistant:disconnect' grant.pk %}">
+              {% csrf_token %}<button class="button button--secondary" type="submit">Déconnecter<span
+                class="visually-hidden"> {{ grant.client.name }}</span></button>
+            </form>
+          </li>
+          {% endfor %}
+        </ul>
+        <span class="my-data__detail">Un assistant connecté lit vos offres et votre synthèse, jamais votre CV.
+          <a href="{% url 'assistant:plug' %}">Brancher votre assistant</a></span></dd>
+      {% else %}
+      <dd>Aucun. Facultatif : Claude ou ChatGPT peuvent lire vos offres et préparer vos candidatures.
+        <a href="{% url 'assistant:plug' %}">Brancher votre assistant</a></dd>
+      {% endif %}
+    </div>
     <div class="my-data__row">
       <dt>Personnes trouvées</dt>
       {% if people_found %}

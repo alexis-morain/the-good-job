@@ -76,10 +76,17 @@ def _remember_request(request, email, outcome):
     request.session[auth.SESSION_THROTTLED] = outcome.throttled
 
 
+def _after_sign_in(request, user):
+    """after_login_url(), unless an assistant's connection request waits in the session: its consent screen then."""
+    from assistant.views import pending_consent_url  # the assistant app builds on accounts
+
+    return pending_consent_url(request) or after_login_url(user)
+
+
 def _finish(request, outcome):
     """The response for a sign-in that went through, or None when the page should show an error."""
     if outcome.status is SignIn.SIGNED_IN:
-        return redirect(after_login_url(outcome.user))
+        return redirect(_after_sign_in(request, outcome.user))
     if outcome.status is SignIn.WAITLISTED:
         return render(request, "accounts/beta_full.html")
     return None
@@ -172,6 +179,7 @@ def csrf_failure(request, reason=""):
 @require_safe
 def privacy(request):
     """The privacy page. Its durations are read from the constants that apply them, so it cannot drift."""
+    from assistant import oauth  # the assistant app builds on accounts
     from contacts import caps  # contacts builds on accounts
 
     return render(request, "accounts/privacy.html", {
@@ -179,7 +187,8 @@ def privacy(request):
         "session_days": settings.SESSION_COOKIE_AGE // 86400, "backup_days": BACKUP_DAYS,
         "journal_days": journal.KEEP.days, "failure_days": purge_login_codes.KEEP.days,
         "kept_hours": int(deletion.CODE_KEEP.total_seconds() // 3600), "legal_email": settings.LEGAL_EMAIL,
-        "searches_per_day": caps.SEARCHES_PER_DAY, "mails_per_day": caps.MAILS_PER_DAY})
+        "searches_per_day": caps.SEARCHES_PER_DAY, "mails_per_day": caps.MAILS_PER_DAY,
+        "assistant_days": oauth.REFRESH_TTL.days})
 
 
 @require_safe

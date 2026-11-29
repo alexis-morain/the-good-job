@@ -26,6 +26,7 @@ NIGHT = [
     Step("purge_offres"),
     Step("purge_login_codes"),
     Step("purge_journal"),
+    Step("purge_assistant"),
     Step("clearsessions", dry_run="skip"),
     Step("purge_taskruns", dry_run="skip"),
     Step("synthese_apprise", saturday_only=True),
