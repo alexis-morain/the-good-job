@@ -135,6 +135,16 @@ class ReadTests(ToolCase):
         self.assertEqual(detail["candidature"], {"statut": "envoyee", "note": "Relancer"})
         self.assertEqual(detail["personnes"], [])
 
+    def test_a_mission_shows_its_length_and_client(self):
+        mission = self.scored(8, offer_type="mission", mission_duration="6 mois renouvelables",
+                              intermediary="intermediary")
+        job = self.scored(7, offer_type="job")
+        rows = {row["id"]: row for row in self.call("chercher_offres", {})["offres"]}
+        self.assertEqual((rows[mission.pk]["type"], rows[mission.pk]["duree_mission"], rows[mission.pk]["client"]),
+                         ("mission", "6 mois renouvelables", "intermediaire"))
+        self.assertEqual(rows[job.pk]["type"], "emploi")
+        self.assertNotIn("duree_mission", rows[job.pk])
+
     def test_offre_of_another_account_is_the_same_refusal_as_an_unknown_one(self):
         theirs = self.scored(7, user=self.other)
         self.assertEqual(self.refused("offre", {"offre_id": theirs.pk}), self.refused("offre", {"offre_id": 999999}))

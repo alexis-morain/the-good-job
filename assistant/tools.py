@@ -21,6 +21,7 @@ from contacts import tasks as contact_tasks
 from contacts import validate as contact_rules
 from contacts.models import Contact, ContactSearch
 from contacts.views import MESSAGES as SEARCH_MESSAGES
+from jobs.models import JobOffer
 from jobs.summaries import SUMMARY_MAX
 from jobs.text import fold
 from matching import deck, message
@@ -155,6 +156,11 @@ def _live(scores, now):
     return scores.filter(Q(offer__expires_at__isnull=True) | Q(offer__expires_at__gt=now))
 
 
+# plans/2026-11-29-mode-freelance.md: the type of offer, and for a mission its length and client, in French words.
+OFFER_TYPE_NAMES = {JobOffer.OfferType.JOB: "emploi", JobOffer.OfferType.MISSION: "mission"}
+CLIENT_NAMES = {JobOffer.Intermediary.DIRECT: "direct", JobOffer.Intermediary.INTERMEDIARY: "intermediaire"}
+
+
 def _offer(score):
     offer = score.offer
     row = {
@@ -166,6 +172,10 @@ def _offer(score):
         "source": offer.source.name, "attribution": offer.attribution, "lien": deck.safe_link(offer.origin_url),
         "avis": VERDICT_NAMES.get(score.verdict, ""),
     }
+    row["type"] = OFFER_TYPE_NAMES.get(offer.offer_type, "")
+    if offer.is_mission:
+        row["duree_mission"] = _clean(offer.mission_duration, 60)
+        row["client"] = CLIENT_NAMES.get(offer.intermediary, "inconnu")
     if score.status is not None:
         row["candidature"] = {"statut": STATUS_NAMES[score.status], "note": score.note or ""}
     return row
