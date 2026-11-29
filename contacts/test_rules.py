@@ -39,6 +39,21 @@ class OfferDomainTests(SimpleTestCase):
             with self.subTest(url=url):
                 self.assertIsNone(domains.from_urls(url, ""))
 
+    def test_the_employer_slug_of_an_ats_page(self):
+        for url, slug in (("https://payplug.teamtailor.com/jobs/8793564-senior", "payplug"),
+                          ("https://acme.recruitee.com/o/dev", "acme"), ("https://acme.wd3.myworkdayjobs.com/fr/1", "acme"),
+                          ("https://jobs.lever.co/acme-group/1", "acmegroup"),
+                          ("https://boards.greenhouse.io/acme/jobs/1", "acme"), ("https://jobs.ashbyhq.com/acme/1", "acme"),
+                          ("https://apply.workable.com/acme/j/1", "acme"),
+                          ("https://www.welcometothejungle.com/fr/companies/acme/jobs/y", "acme"),
+                          ("https://join.com/companies/acme/1", "acme"), ("https://www.taleez.com/apply/1", ""),
+                          ("https://careers.teamtailor.com/jobs/1", ""), ("https://www.teamtailor.com/", ""),
+                          ("https://acme.fr/jobs/1", ""), ("https://evilteamtailor.com/x", ""), ("", ""),
+                          ("javascript:alert(1)", "")):
+            with self.subTest(url=url):
+                self.assertEqual(domains.ats_slug(url), slug)
+        self.assertEqual(domains.ats_slug("https://www.hellowork.com/1", "https://acme.teamtailor.com/1"), "acme")
+
     def test_the_list_covers_the_ats_of_the_collection(self):
         # Every platform of jobs/data/ats-france.txt hosts offers of many employers.
         from django.conf import settings
@@ -88,11 +103,59 @@ class HunterChoiceTests(SimpleTestCase):
                                        self.rows(("atelier-lumiere.fr", "Atelier Lumière", 4))).small)
         self.assertFalse(domains.choose("Accor", self.rows(("accor.com", "Accor", 5000))).small)
 
+    def test_a_fr_domain_with_almost_no_address_does_not_beat_the_real_one(self):
+        # PayPlug, essai d'Alexis du 29/11 : payplug.fr (2 adresses) passait devant payplug.com (151), où crawl4ai
+        # trouve l'équipe marketing ; il ne connaît personne sur payplug.fr.
+        rows = self.rows(("payplug.com", "Payplug", 151), ("payplug.uk", "Payplug", 0), ("payplug.fr", "PayPlug", 2),
+                         ("payplug.co.kr", "PAYPLUG", 1))
+        found = domains.choose("PAYPLUG", rows)
+        self.assertEqual(found.domain, "payplug.com")
+        self.assertFalse(found.small)  # the size is the employer's, not that of the domain kept
+
+    def test_ranked_gives_every_candidate_best_first(self):
+        rows = self.rows(("payplug.com", "Payplug", 151), ("payplug.fr", "PayPlug", 2), ("autre.fr", "Autre", 9))
+        self.assertEqual([found.domain for found in domains.ranked("PAYPLUG", rows)], ["payplug.com", "payplug.fr"])
+        self.assertEqual(domains.ranked("PAYPLUG", []), [])
+
+    def test_the_slug_of_the_ats_breaks_ties(self):
+        rows = self.rows(("alain-ellouz-paris.com", "Alain Ellouz Paris", 0),
+                         ("alain-ellouz-paris.fr", "Alain Ellouz Paris", 0))
+        self.assertEqual(domains.choose("Alain Ellouz Paris", rows).domain, "alain-ellouz-paris.fr")
+        self.assertEqual(domains.choose("Alain Ellouz Paris", rows, slug="alainellouzparis").domain,
+                         "alain-ellouz-paris.fr")
+        rows = self.rows(("acme-group.com", "Acme", 40), ("acme.fr", "Acme", 30))
+        self.assertEqual(domains.choose("Acme", rows, slug="acmegroup").domain, "acme-group.com")
+
     def test_rows_of_the_wrong_shape_are_skipped(self):
         rows = [{"domain": 12}, "x", {"domain": "acme.fr"}, {"domain": "a b.fr", "company_name": "Acme"},
                 {"domain": "acme.fr", "company_name": "Acme", "email_count": "many"}]
         self.assertEqual(domains.choose("Acme", rows).domain, "acme.fr")
         self.assertIsNone(domains.choose("Acme", None))
+
+
+class SameEmployerTests(SimpleTestCase):
+    def test_a_mailbox_domain_that_carries_the_employer_name(self):
+        # Alain Ellouz, essai d'Alexis du 29/11 : anymailfinder trouve le fondateur sur atelieralainellouz.com quand
+        # hunter donne alain-ellouz-paris.fr.
+        for employer, host in (("Alain Ellouz Paris", "atelieralainellouz.com"), ("PAYPLUG", "payplug.com"),
+                               ("Crédit Mutuel Alliance Fédérale", "creditmutuel.fr"),
+                               ("Groupe Soprema", "mail.soprema.fr"), ("Soprema", "groupe-soprema.com"),
+                               ("Boulanger", "boulanger.com")):
+            with self.subTest(employer=employer):
+                self.assertTrue(domains.same_employer(employer, host))
+
+    def test_anything_else_is_not(self):
+        for employer, host in (("Alain Ellouz Paris", "alainmilliat.com"), ("Alain Ellouz Paris", "paris.fr"),
+                               ("Crédit Mutuel Alliance Fédérale", "alliance.fr"), ("PAYPLUG", "gmail.com"),
+                               ("Orf Conseil", "orf.at"), ("Groupe Paris", "paris.fr"), ("", "acme.fr"),
+                               # cases of the review of 29/11: a word inside another name is not the employer
+                               ("Boulanger", "boulangerie-dupont.fr"), ("Orange", "orangerie.fr"),
+                               ("Total", "total-immobilier.fr"), ("Mairie de Lyon", "mairie-paris.fr"),
+                               ("Mairie de Paris", "mairie-lyon.fr"), ("Ville de Paris", "villeneuve-sur-lot.fr"),
+                               ("Pro Sport", "prosport-escroc.com"), ("Alain Ellouz", "alainellouz-escroc.com"),
+                               ("Acme", ""), ("Acme", "acme.fr.evil.example"), ("Acme", "192.0.2.1")):
+            with self.subTest(employer=employer, host=host):
+                self.assertFalse(domains.same_employer(employer, host))
 
 
 class DepartmentTests(SimpleTestCase):

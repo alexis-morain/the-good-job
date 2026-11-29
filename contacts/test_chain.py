@@ -74,6 +74,13 @@ class DomainStepTests(ChainCase):
         (call,) = fake.CALLS
         self.assertEqual((call[0], call[1]["company"]), (client.DOMAINS, "Soprema"))
 
+    def test_the_slug_of_an_ats_page_names_the_employer_when_the_offer_does_not(self):
+        fake.FAKE_DOMAINS["payplug"] = [{"domain": "payplug.com", "company_name": "Payplug", "email_count": 151}]
+        application = self.application(employer="", apply_url="https://payplug.teamtailor.com/jobs/1")
+        self.assertEqual(chain.find_domain(self.user, application.offer).domain, "payplug.com")
+        (call,) = fake.CALLS
+        self.assertEqual(call[1]["company"], "payplug")
+
     def test_no_domain_ends_the_search_without_a_paid_call(self):
         result = self.search(self.application(employer="Inconnu SA"))
         self.assertEqual((result.state, result.outcome), (ContactSearch.State.DONE, ContactSearch.Outcome.NO_DOMAIN))
@@ -120,6 +127,43 @@ class PeopleStepTests(ChainCase):
         self.assertEqual(reasons, ["trade"] * 5)
         self.assertEqual(list(result.application.contacts.values_list("rank", flat=True)), [0, 1, 2, 3, 4])
 
+    def payplug(self):
+        fake.FAKE_DOMAINS["PAYPLUG"] = [{"domain": "payplug.com", "company_name": "Payplug", "email_count": 151},
+                                        {"domain": "payplug.fr", "company_name": "PayPlug", "email_count": 2},
+                                        {"domain": "payplug.eu", "company_name": "Payplug", "email_count": 0}]
+        for domain in ("payplug.com", "payplug.fr", "payplug.eu"):
+            fake.FAKE_PEOPLE[domain] = {"filtered": [], "open": []}
+        return self.application(employer="PAYPLUG", rome_code="E1124", title="Content Manager")
+
+    def test_nobody_on_the_first_domain_tries_the_next_one_before_any_paid_fallback(self):
+        application = self.payplug()
+        fake.FAKE_PEOPLE["payplug.fr"] = {"filtered": [row("Léa Num", "Responsable marketing")], "open": []}
+        result = self.search(application)
+        (contact,) = result.application.contacts.all()
+        self.assertEqual((contact.name, contact.domain), ("Léa Num", "payplug.fr"))
+        self.assertNotIn(client.DECISION_MAKERS, self.endpoints())
+        self.assertEqual(result.trace, {"domains": ["payplug.com", "payplug.fr", "payplug.eu"], "people": [
+            {"domain": "payplug.com", "rows": 0, "kept": 0}, {"domain": "payplug.fr", "rows": 1, "kept": 1}]})
+
+    def test_rows_on_the_first_domain_that_are_not_kept_stop_the_domains_there(self):
+        # The next domain is tried only when the first gave no row at all: an empty answer is free, rows are paid.
+        application = self.payplug()
+        fake.FAKE_PEOPLE["payplug.com"] = {"filtered": [], "open": [row("Paul Petit", "Développeur")]}
+        fake.FAKE_PEOPLE["payplug.fr"] = {"filtered": [row("Léa Num", "Responsable marketing")], "open": []}
+        result = self.search(application)
+        people_domains = {call[2]["where"]["company"]["domain"] for call in fake.CALLS if call[0] == client.PEOPLE}
+        self.assertEqual(people_domains, {"payplug.com"})
+        self.assertEqual(result.application.contacts.get().source, "anymailfinder")
+
+    def test_two_domains_at_most_then_the_fallback_on_the_first(self):
+        result = self.search(self.payplug())
+        people_domains = [call[2]["where"]["company"]["domain"] for call in fake.CALLS if call[0] == client.PEOPLE]
+        self.assertEqual(people_domains, ["payplug.com"] * 2 + ["payplug.fr"] * 2)
+        body = next(call[2] for call in fake.CALLS if call[0] == client.DECISION_MAKERS)
+        self.assertEqual(body["domain"], "payplug.com")
+        self.assertEqual(result.trace["decision_makers"], "found")
+        self.assertEqual(result.application.contacts.get().domain, "payplug.com")
+
     def test_a_new_search_replaces_the_contacts_found_before(self):
         application = self.application()
         self.search(application)
@@ -146,6 +190,30 @@ class DecisionMakersTests(ChainCase):
         self.search(self.application(employer="Accor", rome_code="M1503"))
         body = next(call[2] for call in fake.CALLS if call[0] == client.DECISION_MAKERS)
         self.assertEqual(body["decision_maker_category"], ["hr"])
+
+    def ellouz(self, mail):
+        fake.FAKE_DOMAINS["Alain Ellouz Paris"] = [
+            {"domain": "alain-ellouz-paris.fr", "company_name": "Alain Ellouz Paris", "email_count": 0}]
+        fake.FAKE_PEOPLE["alain-ellouz-paris.fr"] = {"filtered": [], "open": []}
+        fake.FAKE_DECISION["alain-ellouz-paris.fr"] = {
+            "email_status": "valid", "valid_email": mail, "email": mail, "person_full_name": "Alain Ellouz",
+            "person_job_title": "Fondateur", "decision_maker_category": "ceo"}
+        return self.search(self.application(employer="Alain Ellouz Paris"))
+
+    def test_a_mail_on_another_domain_of_the_employer_is_kept(self):
+        result = self.ellouz("aellouz@atelieralainellouz.com")
+        (contact,) = result.application.contacts.all()
+        self.assertEqual((contact.name, contact.email, contact.mail_state, contact.reason, contact.domain),
+                         ("Alain Ellouz", "aellouz@atelieralainellouz.com", Contact.Mail.FOUND, "head",
+                          "alain-ellouz-paris.fr"))
+        self.assertEqual(result.trace["decision_makers"], "found")
+
+    def test_a_mail_elsewhere_drops_the_mail_but_keeps_the_person(self):
+        result = self.ellouz("alain@gmail.com")
+        (contact,) = result.application.contacts.all()
+        self.assertEqual((contact.name, contact.email, contact.mail_state), ("Alain Ellouz", "", Contact.Mail.UNKNOWN))
+        self.assertEqual(result.outcome, ContactSearch.Outcome.FOUND)
+        self.assertEqual(result.trace["decision_makers"], "off_domain")
 
     def test_nothing_found_anywhere(self):
         fake.FAKE_PEOPLE["atelier-lumiere.fr"] = {"filtered": [], "open": []}
@@ -218,7 +286,7 @@ class FailureTests(ChainCase):
         self.assertEqual((result.state, result.outcome), (ContactSearch.State.FAILED, ContactSearch.Outcome.KEY))
 
     def test_a_crash_fails_the_search_and_is_logged_by_its_type_only(self):
-        with mock.patch("contacts.chain.find_domain", side_effect=RuntimeError("Camille Martin")), \
+        with mock.patch("contacts.chain.find_domains", side_effect=RuntimeError("Camille Martin")), \
                 self.assertLogs("contacts", "WARNING") as logs:
             result = self.search(self.application())
         self.assertEqual((result.state, result.outcome), (ContactSearch.State.FAILED, ContactSearch.Outcome.CRASH))
@@ -227,8 +295,8 @@ class FailureTests(ChainCase):
 
     def test_an_application_deleted_during_the_search_makes_nothing_fall(self):
         application = self.application()
-        with mock.patch("contacts.chain.find_domain",
-                        side_effect=lambda *a: Application.objects.all().delete() and None):
+        with mock.patch("contacts.chain.find_domains",
+                        side_effect=lambda *a: Application.objects.all().delete() and []):
             with self.captureOnCommitCallbacks(execute=True):
                 tasks.begin(self.user, application, ContactSearch.Kind.PEOPLE)
         self.assertFalse(ContactSearch.objects.exists())

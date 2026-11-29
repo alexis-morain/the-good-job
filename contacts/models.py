@@ -99,6 +99,8 @@ class ContactSearch(models.Model):
     started_at = models.DateTimeField("lancée le", default=timezone.now)
     finished_at = models.DateTimeField("finie le", null=True, blank=True)
     cost_micro = models.PositiveIntegerField("coût (micro-dollars)", default=0)
+    # How far a search of people went (contacts.chain): company domains and counts, never a person.
+    trace = models.JSONField("trace", default=dict, blank=True)
 
     objects = ContactSearchQuerySet.as_manager()
 

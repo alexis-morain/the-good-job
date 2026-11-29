@@ -396,12 +396,14 @@ class DryRunTests(DeployCase):
             self.assertEqual(values["BETA_CAPACITY"], "2")
             self.assertNotIn("ANTHROPIC_API_KEY", values)
             self.assertNotIn("OPENROUTER_API_KEY", values)
-            self.assertNotIn("OPENROUTER_KEYS_FERNET", values)
+            # the Fernet keys seal the treg keys too (treg/keys.py): « Trouver qui recrute » crashed without them
+            self.assertEqual(values["OPENROUTER_KEYS_FERNET"], SECRETS["OPENROUTER_KEYS_FERNET"])
         self.assertNotIn("CLAUDE_CODE_OAUTH_TOKEN", self.kept("litestream"))
+        self.assertNotIn("OPENROUTER_KEYS_FERNET", self.kept("litestream"))
         self.assertNotIn(SECRETS["CLAUDE_CODE_OAUTH_TOKEN"], self.output(result))
 
     def test_oauth_engine_needs_dev_emails_and_the_token(self):
-        for key in ("DEV_EMAILS", "CLAUDE_CODE_OAUTH_TOKEN"):
+        for key in ("DEV_EMAILS", "CLAUDE_CODE_OAUTH_TOKEN", "OPENROUTER_KEYS_FERNET"):
             with self.subTest(key=key):
                 result = self.run_script("--dry-run", extra={"TRI_DEPLOY_ENGINE": "oauth"},
                                          env_file=self.write_env(drop=(key,)))

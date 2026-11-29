@@ -20,8 +20,8 @@
 # ces valeurs sont posées par le script, quoi que dise ENV_FILE.
 # Exception possible : TRI_DEPLOY_ENGINE=oauth, exporté dans le shell, déploie un site pour les
 # seules adresses de DEV_EMAILS, sur le jeton Max. Le jeton part alors (web et scheduler), DEV_EMAILS vient de
-# ENV_FILE, aucune clé OpenRouter ne part et BETA_CAPACITY vaut le nombre d'adresses de DEV_EMAILS. Les garde-fous
-# de llm/core.py et mail.send refusent tout autre compte.
+# ENV_FILE, aucune clé OpenRouter ne part (seules les clés Fernet, qui scellent aussi les clés treg) et
+# BETA_CAPACITY vaut le nombre d'adresses de DEV_EMAILS. Les garde-fous de llm/core.py et mail.send refusent tout autre compte.
 #
 # Le dépôt est public : aucune valeur d'infrastructure ici. Tout vient de variables d'environnement obligatoires,
 # sans défaut, à exporter dans le shell (pas dans le dépôt) :
@@ -250,12 +250,13 @@ put_node_fixed() {
     # The site's OpenRouter key serves the shared calls only; a person's calls go out on their own key, sealed with
     # these Fernet keys (llm/api.py, accounts/openrouter.py). No ANTHROPIC_API_KEY: the engine never reads it.
     take "$1" OPENROUTER_API_KEY req
-    take "$1" OPENROUTER_KEYS_FERNET req v_fernet
   else
     take "$1" DEV_EMAILS req v_emails
     take "$1" CLAUDE_CODE_OAUTH_TOKEN req
     put_fixed "$1" BETA_CAPACITY "$(printf '%s' "$DEV_EMAILS_VALUE" | tr ',' '\n' | grep -c .)"
   fi
+  # Whatever the engine: these Fernet keys seal the treg keys too (treg/keys.py), not only the OpenRouter ones.
+  take "$1" OPENROUTER_KEYS_FERNET req v_fernet
 }
 
 build_env_files() {
@@ -341,12 +342,11 @@ verify_env_files() {
       grep -qx 'DEV_EMAILS=' "$file" || die "$name.env : DEV_EMAILS doit être vide."
     else
       grep -qE '^DEV_EMAILS=.+' "$file" || die "$name.env : DEV_EMAILS ne doit pas être vide en oauth."
-      grep -qE '^(ANTHROPIC_API_KEY|OPENROUTER_API_KEY|OPENROUTER_KEYS_FERNET)=' "$file" \
+      grep -qE '^(ANTHROPIC_API_KEY|OPENROUTER_API_KEY)=' "$file" \
         && die "$name.env : pas de clé OpenRouter ni Anthropic en oauth."
     fi
     grep -q '^LITESTREAM_' "$file" && die "$name.env : une clé R2 n’a rien à faire ici."
-    [ "$ENGINE" != "api" ] || grep -qE '^OPENROUTER_KEYS_FERNET=.+' "$file" \
-      || die "$name.env : OPENROUTER_KEYS_FERNET manque."
+    grep -qE '^OPENROUTER_KEYS_FERNET=.+' "$file" || die "$name.env : OPENROUTER_KEYS_FERNET manque."
   done
   grep -q '^ADMIN_ACCESS_' "$STAGE/scheduler.env" && die "scheduler.env : les clés de l’admin sont réservées au site."
   grep -qE '^(SCRAPER_PROXY_URL|HEALTHCHECKS_PING_URL|ALERT_EMAIL)=' "$STAGE/web.env" \
