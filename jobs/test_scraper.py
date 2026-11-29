@@ -125,6 +125,16 @@ class BuildInputTests(SimpleTestCase):
         self.assertEqual(actor_input["companies"], ["greenhouse:doctolib", "lever:qonto"])
         self.assertNotIn("companies", scraper.build_input(["wttj"]))
 
+    def test_lba_left_out_without_its_token(self):
+        # The actor fails a chosen la_bonne_alternance without LBA_API_TOKEN: the other sources must still run.
+        with override_settings(LBA_API_TOKEN=""):
+            self.assertEqual(scraper.build_input(["wttj", "la_bonne_alternance"])["sources"], ["wttj"])
+            with self.assertRaises(ValueError):
+                scraper.build_input(["la_bonne_alternance"])
+        with override_settings(LBA_API_TOKEN="lba-test-token"):
+            self.assertEqual(scraper.build_input(["wttj", "la_bonne_alternance"])["sources"],
+                             ["wttj", "la_bonne_alternance"])
+
     def test_ats_left_out_without_boards(self):
         # The actor refuses `ats` without companies: an empty or missing list must not stop the night.
         with tempfile.TemporaryDirectory() as folder:
@@ -239,6 +249,15 @@ class RunTests(FakeActorMixin, SimpleTestCase):
         self.assertEqual(self.seen_by_actor("registry-before"), [])
         scraper.run(self.INPUT)
         self.assertEqual(self.seen_by_actor("registry-before"), ["tri-offres"])
+
+    @override_settings(LBA_API_TOKEN="lba-test-token")
+    def test_lba_token_given_to_the_actor_when_set(self):
+        self.assertEqual(scraper.environment()["LBA_API_TOKEN"], "lba-test-token")
+
+    @override_settings(LBA_API_TOKEN="")
+    def test_no_lba_token_without_the_setting(self):
+        with mock.patch.dict(os.environ, {"LBA_API_TOKEN": "parent-lba-token"}):
+            self.assertNotIn("LBA_API_TOKEN", scraper.environment())
 
     def test_environment_filtered(self):
         secrets = {"CLAUDE_CODE_OAUTH_TOKEN": "test-oauth-token", "ANTHROPIC_API_KEY": "test-api-key",

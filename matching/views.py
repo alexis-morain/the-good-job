@@ -18,7 +18,7 @@ from django.views.decorators.http import require_http_methods, require_POST, req
 
 from accounts.models import Profile
 from jobs.summaries import SUMMARY_MAX
-from matching import deck
+from matching import deck, message
 from matching.forms import FollowForm, LearnedForm
 from matching.models import Application, Feedback, Score
 from matching.scoring import REASON_MAX
@@ -178,12 +178,49 @@ def history(request):
         score.url = deck.safe_link(score.offer.origin_url)
         score.expired = score.offer.expires_at is not None and score.offer.expires_at <= now
         score.status = score.status or Application.Status.TO_APPLY
+    if tab == Feedback.Verdict.YES:
+        from contacts.views import decorate  # contacts builds on matching
+        decorate(request.user, page)
     return render(request, "matching/history.html", {
         "section": "history", "tab": tab, "page": page,
         "tabs": [(value, label, counts[value]) for value, label in Feedback.Verdict.choices],
         "verdicts": Feedback.Verdict.choices, "statuses": Application.Status.choices,
         "note_max": Application.NOTE_MAX,
     })
+
+
+def _contact(user, offer_id, value):
+    """The person found by « Trouver qui recrute » the message is for: one of `user`'s own on that offer, or None."""
+    from contacts.models import Contact  # contacts builds on matching
+
+    if not value.isdigit() or len(value) > 18:
+        return None
+    return Contact.objects.filter(pk=int(value), application__user=user, application__offer_id=offer_id).first()
+
+
+@never_cache
+@require_POST
+@sorter
+def prepare_message(request, offer_id):
+    """« Préparer un message »: one Claude call for the person, the texts shown in this very answer (a redirect would
+    lose them) and stored nowhere. 404 for an offer that is not among the person's « Oui » of « Mes offres », so the
+    verdict the page sends back with « Marquer comme envoyée » is always « Oui »."""
+    score = deck.judged(request.user).filter(offer_id=int(offer_id)).first()
+    if score is None or score.verdict != Feedback.Verdict.YES:
+        return HttpResponse(status=404)
+    context = {"section": "history", "offer": score.offer, "verdict": score.verdict, "note": score.note or "",
+               "link": deck.safe_link(score.offer.origin_url), "note_max": Application.NOTE_MAX}
+    contact = _contact(request.user, score.offer_id, request.POST.get("personne", ""))
+    context["contact"] = contact
+    try:
+        texts = message.prepare(request.user, score.offer,
+                                (contact.first_name, contact.job_title) if contact else None)
+    except message.Failed as failure:
+        context["error"] = message.MESSAGES[failure.code]
+    else:
+        context.update(texts=texts, mailto=message.mailto(texts, contact.email if contact else ""),
+                       applied=Application.Status.APPLIED)
+    return render(request, "matching/message.html", context)
 
 
 @never_cache

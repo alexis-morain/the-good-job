@@ -679,7 +679,48 @@
     render();
   }
 
+  // « Copier » beside a readonly text (data-copy = the id of its textarea): shown only when the script runs, since
+  // without it the text stays selectable.
+  function copyButton(button) {
+    var source = document.getElementById(button.getAttribute("data-copy"));
+    if (!source) return;
+    var label = button.textContent;
+    button.hidden = false;
+    button.addEventListener("click", function () {
+      function done() {
+        button.textContent = "Copié";
+        window.setTimeout(function () { button.textContent = label; }, 2000);
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(source.value).then(done, function () { source.select(); });
+      } else {
+        source.select();
+        if (document.execCommand && document.execCommand("copy")) done();
+      }
+    });
+  }
+
+  // « Trouver qui recrute »: while the search runs in the background, ask its state every few seconds, then reload
+  // the page once it is over. Gives up after four minutes (the server closes a search after three).
+  function pollContacts(note) {
+    var url = note.getAttribute("data-contacts-poll");
+    var tries = 0;
+    function ask() {
+      tries += 1;
+      if (tries > 80) return;
+      fetch(url, { headers: { Accept: "application/json" }, credentials: "same-origin" })
+        .then(function (response) { return response.ok ? response.json() : null; })
+        .then(function (body) {
+          if (body && body.running === false) window.location.reload();
+          else if (body) window.setTimeout(ask, 3000);
+        }, function () { window.setTimeout(ask, 6000); });
+    }
+    window.setTimeout(ask, 3000);
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
+    Array.prototype.forEach.call(document.querySelectorAll("[data-contacts-poll]"), pollContacts);
+    Array.prototype.forEach.call(document.querySelectorAll("[data-copy]"), copyButton);
     Array.prototype.forEach.call(document.querySelectorAll("[data-sort]"), sortPage);
     focusErrorSummary();
     Array.prototype.forEach.call(document.querySelectorAll("[data-max-choices]"), capChips);

@@ -18,6 +18,8 @@ from jobs.testing import make_offer
 FIXTURE = Path(__file__).parent / "fixtures" / "actor" / "dataset-sample.json"
 ITEMS = json.loads(FIXTURE.read_text())
 ABSENT = object()
+# Not in the night's actor run: wttj has its own, la_bonne_alternance needs LBA_API_TOKEN (unset in the tests).
+UNASKED = {"wttj", "la_bonne_alternance"}
 
 
 def night_record():
@@ -66,17 +68,19 @@ class CollecteCommandTests(FakeActorMixin, TestCase):
         output, actor_input, error = self.night()
         self.assertIsNone(error)
         self.assertEqual(JobOffer.objects.count(), 19)
-        self.assertEqual(actor_input["sources"], sorted(source.key for source in ACTOR_SOURCES if source.key != "wttj"))
+        # No LBA_API_TOKEN in the tests: la_bonne_alternance is left out, and not counted as requested.
+        self.assertEqual(actor_input["sources"], sorted(source.key for source in ACTOR_SOURCES if source.key not in UNASKED))
         self.assertEqual((actor_input["mode"], actor_input["registryKey"]), ("new-only", "tri-offres"))
         self.assertNotIn("postedWithinDays", actor_input)
-        self.assertIn(f"Actor lancé sur {len(ACTOR_SOURCES) - 1} sources, attente de sa fin.", output)
+        self.assertIn(f"Actor lancé sur {len(ACTOR_SOURCES) - 2} sources, attente de sa fin.", output)
 
     def test_sources_tracked_from_the_actor_lines(self):
         self.night()
         sources = self.sources()
-        # wttj has its own run (collecte_wttj).
-        self.assertTrue(all(source.last_run_at for key, source in sources.items() if key != "wttj"))
+        # wttj has its own run (collecte_wttj); la_bonne_alternance is left out without its key.
+        self.assertTrue(all(source.last_run_at for key, source in sources.items() if key not in UNASKED))
         self.assertIsNone(sources["wttj"].last_run_at)
+        self.assertIsNone(sources["la_bonne_alternance"].last_run_at)
         runs = {key: source.empty_runs for key, source in sources.items()}
         self.assertEqual((runs["taleez"], runs["meteojob"], runs["codeur"]), (0, 1, 1))
         self.assertEqual(sources["meteojob"].state, Source.State.ACTIVE)
@@ -94,7 +98,7 @@ class CollecteCommandTests(FakeActorMixin, TestCase):
         Source.objects.filter(actor_source="hellowork").update(state=Source.State.DISABLED, empty_runs=4)
         output, actor_input, _ = self.night()
         self.assertNotIn("hellowork", actor_input["sources"])
-        self.assertEqual(len(actor_input["sources"]), len(ACTOR_SOURCES) - 2)  # and wttj
+        self.assertEqual(len(actor_input["sources"]), len(ACTOR_SOURCES) - 3)  # and wttj, la_bonne_alternance
         self.assertFalse(JobOffer.objects.filter(source__actor_source="hellowork").exists())
         self.assertEqual(JobOffer.objects.count(), 14)
         hellowork = self.sources()["hellowork"]
@@ -251,7 +255,7 @@ class RunStatsCommandTests(FakeActorMixin, TestCase):
 
     def assertCountersUnchanged(self):
         sources = self.sources()
-        self.assertTrue(all(source.last_run_at for key, source in sources.items() if key != "wttj"))
+        self.assertTrue(all(source.last_run_at for key, source in sources.items() if key not in UNASKED))
         self.assertEqual((sources["meteojob"].empty_runs, sources["codeur"].empty_runs), (1, 0))
 
     def test_record_gives_the_lines(self):

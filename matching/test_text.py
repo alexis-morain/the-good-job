@@ -1,6 +1,6 @@
 from django.test import SimpleTestCase
 
-from matching.text import clean_text, no_em_dash
+from matching.text import clean_lines, clean_text, no_em_dash
 
 GOOD = "Production de spectacles pour une compagnie de théâtre. CDI à Lyon, 2 400 € brut par mois."
 
@@ -253,3 +253,36 @@ class DateAndTimeRangesTests(SimpleTestCase):
         for text in ["tel 06/12/34/56/78/2026", "tel 06:12:34:56:78", "tel 06.12.34.56.78", "tel 01/02/20 26 12"]:
             with self.subTest(text=text):
                 self.assertEqual(clean_text(text, 400), "")
+
+
+class CleanLinesTests(SimpleTestCase):
+    """clean_lines: clean_text for a text with paragraphs (the mail of a message), same refusals."""
+
+    def test_line_breaks_are_kept_and_blank_runs_become_one_blank_line(self):
+        text = "Bonjour,\r\n\r\n\r\n\nVotre offre m’a intéressée.\n  Cordialement   Nora\n"
+        self.assertEqual(clean_lines(text, 400), "Bonjour,\n\nVotre offre m’a intéressée.\nCordialement\nNora")
+
+    def test_em_dash_is_replaced_on_each_line(self):
+        self.assertEqual(clean_lines("Régie — CDI\nLyon", 400), "Régie, CDI\nLyon")
+
+    def test_a_refused_line_refuses_the_whole_text(self):
+        for bad in ("Voir https://exemple.fr/postuler", "Écrivez à nora@example.fr", "Appelez le 06 12 34 56 78",
+                    "exemple.fr", "<b>gras</b>", "Un emoji 😀"):
+            with self.subTest(bad=bad):
+                self.assertEqual(clean_lines(f"Bonjour,\n\n{bad}\n\nMerci", 400), "")
+
+    def test_a_contact_detail_split_across_lines_is_refused(self):
+        self.assertEqual(clean_lines("Appelez le 06 12\n34 56 78", 400), "")
+        self.assertEqual(clean_lines("Écrivez à nora@\nexample.fr", 400), "")
+
+    def test_blank_stays_blank(self):
+        self.assertEqual(clean_lines("", 400), "")
+        self.assertEqual(clean_lines("\n \n", 400), "")
+
+    def test_too_long_is_cut_at_a_space_with_an_ellipsis(self):
+        cut = clean_lines("mot " * 50 + "\n" + "mot " * 50, 100)
+        self.assertLessEqual(len(cut), 100)
+        self.assertTrue(cut.endswith("…"))
+
+    def test_single_line_agrees_with_clean_text(self):
+        self.assertEqual(clean_lines(GOOD, 400), clean_text(GOOD, 400))

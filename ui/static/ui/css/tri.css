@@ -1036,55 +1036,6 @@ main { flex: 1; }
   line-height: 1.45;
 }
 
-/* Home: what the product does and the address field, the morning mail beside it from 60rem. */
-
-.home { display: grid; gap: var(--space-7); }
-.home__intro { min-width: 0; }
-.home__sample { margin: 0; }
-@media (min-width: 60rem) {
-  .home {
-    grid-template-columns: minmax(0, 36rem) minmax(0, 25rem);
-    justify-content: space-between;
-    align-items: start;
-  }
-  .home__sample { margin-top: var(--space-2); }
-}
-.home__title { margin-bottom: var(--space-5); }
-.home__promise { margin-top: var(--space-4); max-width: 34rem; }
-.home__form { margin-top: var(--space-6); max-width: 28rem; }
-.home__submit { margin-top: var(--space-4); }
-.home__note { margin-top: var(--space-4); }
-.home__note + .home__note { margin-top: var(--space-2); }
-.home__caption { margin-top: var(--space-3); }
-
-/* Home, below the form: what the product does, each section a heading on the left and its text on the right. */
-
-.landing {
-  display: grid;
-  gap: var(--space-4) var(--space-6);
-  margin-top: var(--space-8);
-  padding-top: var(--space-6);
-  border-top: 1px solid var(--line);
-}
-@media (min-width: 60rem) {
-  .landing { grid-template-columns: 17rem minmax(0, 44rem); }
-}
-.landing__title { font-size: var(--size-l); font-weight: 600; line-height: 1.3; text-wrap: balance; }
-.landing__body { min-width: 0; }
-.landing__lede { max-width: 38rem; margin-bottom: var(--space-5); }
-.landing__prose { max-width: 38rem; }
-.landing__figures { font-size: var(--size-l); line-height: 1.45; }
-.landing--last .button { margin-top: 0; }
-
-/* The day: the moment on the left, what happens on the right. */
-.day { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-6); }
-.day__moment { display: grid; gap: var(--space-1) var(--space-5); }
-@media (min-width: 40rem) {
-  .day__moment { grid-template-columns: 10rem minmax(0, 1fr); }
-}
-.day__time { font-weight: 600; color: var(--ink-muted); }
-.day__heading { margin-bottom: var(--space-2); }
-
 /* A tag on its own, outside a panel: the kind's pale fill and dark ink. */
 .tag {
   display: inline-block;
@@ -1099,16 +1050,7 @@ main { flex: 1; }
 .tag--yellow { background: var(--yellow); color: var(--yellow-ink); }
 .tag--green { background: var(--green); color: var(--green-ink); }
 
-.kinds { margin: 0; display: grid; gap: var(--space-5); }
-.kinds__row { display: grid; gap: var(--space-2) var(--space-5); }
-@media (min-width: 40rem) {
-  .kinds__row { grid-template-columns: 10rem minmax(0, 1fr); align-items: baseline; }
-}
-.kinds dd { margin: 0; }
-
-.nevers { margin: 0 0 var(--space-5); padding: 0; list-style: none; display: grid; gap: var(--space-4); max-width: 38rem; }
-.nevers__head { font-weight: 600; }
-
+/* The home page questions (accounts/home.html); the rest of the home page is in home.css. */
 .faq { max-width: 38rem; }
 .faq__item { border-bottom: 1px solid var(--line); }
 .faq__item:first-child { border-top: 1px solid var(--line); }
@@ -1119,15 +1061,6 @@ main { flex: 1; }
 }
 .faq__item summary::marker { color: var(--ink-muted); }
 .faq__item p { padding-bottom: var(--space-4); }
-
-.sample-offers { margin: 0; padding: 0; list-style: none; }
-.sample-offer { padding-block: var(--space-4); }
-.sample-offer:first-child { padding-top: var(--space-1); }
-.sample-offer:last-child { padding-bottom: 0; }
-.sample-offer + .sample-offer { border-top: 1px solid var(--line); }
-.sample-offer__title { font-weight: 600; line-height: 1.3; }
-.sample-offer .sample-offer__meta { margin-top: var(--space-1); }
-.sample-offer .gauge { margin-top: var(--space-2); }
 
 /* The sort page: one sheet on top of the next, answered by three buttons, a swipe or the arrow keys. */
 
@@ -1269,13 +1202,34 @@ main:has(.sort) { overflow-x: clip; }  /* a sheet flying off must not widen the 
 .history__form .field + .field { margin-top: 0; }
 .history__form textarea { min-height: 4rem; }
 .history__form .button { justify-self: start; }
+.message__fields { display: grid; gap: var(--space-5); margin-bottom: var(--space-5); }
+.message__fields .field, .message__fields .field + .field { margin: 0; }
+.message__fields textarea { min-height: 3rem; }
+.message__fields .button { justify-self: start; margin-top: var(--space-2); }
+.message__actions { margin: 0 0 var(--space-3); }
+.message > p:last-child { margin-top: var(--space-5); }
 @media (min-width: 48rem) {
   .history__form { grid-template-columns: 1fr 1fr; }
   .history__form .field:has(textarea), .history__form .button { grid-column: 1 / -1; }
 }
+/* « Qui recrute » under a « Oui » (contacts/_contacts.html): the people found, then the search button. */
+.contacts { margin-top: var(--space-5); padding-top: var(--space-4); border-top: 1px solid var(--line); display: grid;
+  gap: var(--space-3); }
+.contacts__title { font-size: var(--size-m); margin: 0; }
+.contacts__list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-4); }
+.contacts__person p { margin: 0; }
+.contacts__name { font-weight: 600; }
+.contacts form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3);
+  margin-top: var(--space-2); }
+/* One person: the message button and the mail (or « Voir son mail ») side by side, wrapping on a phone. */
+.contacts__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4);
+  margin-top: var(--space-2); }
+.contacts__actions form { margin-top: 0; flex: 0 0 auto; max-width: 100%; }
+.contacts__mail { overflow-wrap: anywhere; }
 .history__pages { display: flex; gap: var(--space-4); justify-content: center; margin-top: var(--space-6); }
 
 /* OpenRouter education screen and tutorial (accounts): five numbered points, each under a ruled heading. */
 .education, .tutorial { margin: var(--space-6) 0 0; padding: 0; list-style: none; display: grid; gap: var(--space-5); }
+.education + form { margin-top: var(--space-6); }
 .education__point, .tutorial > li { padding-top: var(--space-4); border-top: 1px solid var(--line); }
 .education__heading { font-size: var(--size-m); margin-bottom: var(--space-1); }

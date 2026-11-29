@@ -829,8 +829,8 @@ class HomePageTests(LoginTestCase):
         response = self.client.get(HOME)
         self.assertEqual(response.status_code, 200)
         html = self.text_of(response)
-        for text in ("Les offres du jour, déjà triées, dans votre boîte à 7 h",
-                     "The Good Job lit chaque nuit des sites d’emploi et des pages carrières, dans tous les domaines.",
+        for text in ("Les offres du jour, déjà triées, dans votre boîte à 7&nbsp;h",
+                     "The Good Job lit chaque nuit 26 sites d’emploi et les pages carrières de plus de 1&nbsp;300",
                      "Il ne postule jamais à votre place.", "Votre adresse mail",
                      "Pas de mot de passe : un code à six chiffres vous attend dans votre boîte.",
                      "Recevoir mon code", "Bêta gratuite, 80 places. Environ 4 minutes, 3 étapes.",
@@ -853,10 +853,12 @@ class HomePageTests(LoginTestCase):
 
     def test_landing_explains_the_day_the_cost_and_the_limits(self):
         html = self.text_of(self.client.get(HOME))
-        for text in ("Une journée avec The Good Job", "Pendant la nuit", "7 h", "Le samedi",
+        for text in ("Lu chaque nuit pour vous", "Welcome to the Jungle", "Une note sur 10, et la raison en une phrase",
+                     "Triez d’un geste", "Le samedi", "Quinze offres au plus",
                      "Ce que vous excluez", "Ce que vous préférez", "En vos mots", "Ce que j’ai compris",
                      "Ce que ça coûte", "0,05 $", "2 $", "Ce qu’il ne fera jamais", "Postuler à votre place",
-                     "Questions", "Pour quels métiers ?", "Ça m’intéresse", 'href="#inscription"',
+                     "Questions", "Pour quels métiers ?", "Le code est-il ouvert ?", "Ça m’intéresse",
+                     'href="#inscription"', "Votre premier tri, dans quatre minutes",
                      'href="/openrouter/tuto/"'):
             with self.subTest(text=text):
                 self.assertIn(text, html)

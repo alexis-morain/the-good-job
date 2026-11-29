@@ -113,13 +113,40 @@ def _spaces(text):
     return re.sub(" +", " ", text).strip(" ")
 
 
+def _line(text):
+    # NFC first: an accent sent as a combining mark becomes the allowed letter; a mark left over is refused.
+    return _spaces(no_em_dash(_spaces(unicodedata.normalize("NFC", redact.strip_invisible(text)))))
+
+
+def clean_lines(text, limit):
+    """Like clean_text for a text with paragraphs: each line is cleaned as clean_text does, the line breaks are kept
+    (a run of blank lines becomes one), and the text is refused as a whole when a line is, or when its lines joined by
+    spaces hold a contact detail that a break would hide. Cut at its last space or break before `limit` characters."""
+    lines = [_line(part) for part in re.split(f"[{LINE_BREAKS}]", text)]
+    kept = []
+    for line in lines:
+        if line or (kept and kept[-1]):
+            kept.append(line)
+    while kept and not kept[-1]:
+        kept.pop()
+    if not kept or any(line and _refused(line) for line in kept) or _refused(" ".join(line for line in kept if line)):
+        return ""
+    result = "\n".join(kept)
+    if len(result) <= limit:
+        return result
+    cut = result[:limit - len(ELLIPSIS)]
+    stop = max(cut.rfind(" "), cut.rfind("\n"))
+    if stop > 0:
+        cut = cut[:stop]
+    return cut.rstrip(" \n,;:") + ELLIPSIS
+
+
 def clean_text(text, limit, sentences=False):
     """`text` without invisible characters, its spaces normalized and em dashes replaced by commas, cut at its last
     space before `limit` characters (ellipsis included); with `sentences`, cut after its last whole sentence instead,
     and blank when not one fits. Blank when refused: a character outside the allowlist, no letter nor digit, or,
     once folded, a link, a bare domain, a LinkedIn profile, an email address, a phone number or a tag."""
-    # NFC first: an accent sent as a combining mark becomes the allowed letter; a mark left over is refused.
-    text = _spaces(no_em_dash(_spaces(unicodedata.normalize("NFC", redact.strip_invisible(text)))))
+    text = _line(text)
     if _refused(text):
         return ""
     if len(text) <= limit:

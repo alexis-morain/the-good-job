@@ -248,7 +248,7 @@ The question screen is the canonical layout. Below 60rem it is one column, the f
 
 The block progress sits above every questionnaire screen: three block names in small text, each with a dot in its tag rule colour, the current one in ink with a 2px ink underline; the time left in minutes on the right. Below 30rem the three blocks become three equal cells.
 
-The summary spans both tracks: from 48rem the panels sit in two columns, pink spanning two rows, green across the full width with its text capped at 44rem. The home page pairs the intro (36rem) with a sample mail panel (25rem) from 60rem; below, each section of the landing sets its heading in a 17rem track beside its text (44rem), sections split by a hairline, the questions in native `<details>`. « Mes données » is a two-column property list from 40rem (11rem labels), like Notion's page properties.
+The summary spans both tracks: from 48rem the panels sit in two columns, pink spanning two rows, green across the full width with its text capped at 44rem. The home page is the one screen that sells, with its own sheet (`ui/css/home.css`, classes `hp-`, see "The Home Page" below). « Mes données » is a two-column property list from 40rem (11rem labels), like Notion's page properties.
 
 **The One Decision Rule.** A screen asks one question with its "pourquoi" line directly under it; the file beside it is the only other thing in view.
 
@@ -317,6 +317,11 @@ A score is always ten notches, 0.5 by 1rem with 2px corners, ink when on and whi
 
 ### Motion
 Controls ease over 160ms on `cubic-bezier(0.16, 1, 0.3, 1)`. Two moments only: a panel filed (320ms) and the date rising (240ms). Under `prefers-reduced-motion`, everything collapses to 1ms.
+
+### The Home Page
+The only page allowed a louder scale: display title `clamp(2.375rem … 4rem)`, 700, -0.028em, in Near Black; section titles `clamp(1.625rem … 2.375rem)`, 700. Still the platform's sans, no webfont. From 62rem the hero puts the promise and the address field (field and button on one row from 30rem) beside a sample morning mail on a Wash ground; under it, the sources named in type (never their logos), then three text-and-sheet rows that switch sides, what it never does on two columns, the cost with its two figures set large inside the sentence, the questions beside their title, and one Near Black closing panel with a white button: the only dark surface of the product.
+
+Two moving things, both stopped by `prefers-reduced-motion` and absent without JavaScript: the sample mail sorts itself (`ui/js/home.js`: notches light one by one, Claude's reason fades in, the verdict tag shows, the matching sort button presses, the sheet leaves right, left or up with the float shadow; paused off screen and in a hidden tab), and the band of sources slides slowly (70s, paused on hover, a wrapped still list under reduced motion).
 
 ### Mails
 Same world, inline styles only, no image. On a Wash ground: the brand mark and wordmark above, then one white panel (1px hairline, 10px corners). In the morning mail each offer is its own bordered panel: title 600, employer and place muted, « 8 sur 10 » in tabular 600, Claude's reason in a green callout under « Raison rédigée par IA », source and « Voir l’offre » on one small muted line. The sign-in code sits on a Wash block. The near-black button (6px corners), then « Notes générées par IA »; the unsubscribe line closes the panel under a hairline.

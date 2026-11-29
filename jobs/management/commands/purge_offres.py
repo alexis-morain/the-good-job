@@ -20,3 +20,9 @@ class Command(BaseCommand):
         label = "purge (--dry-run, rien d’écrit)" if dry_run else "purge"
         self.stdout.write(f"{label} : {result.texts} textes effacés, {result.deleted} offres supprimées "
                           f"({result.kept} gardées pour leur avis)")
+        # The people found by « Trouver qui recrute » go after OFFER_DAYS too (contacts/models.py).
+        from contacts.models import purge as purge_contacts
+
+        people = purge_contacts(timezone.now(), dry_run=dry_run)
+        if people:
+            self.stdout.write(f"{label} : {people} personnes trouvées effacées")

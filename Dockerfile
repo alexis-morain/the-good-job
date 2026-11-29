@@ -12,6 +12,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certifi
 RUN useradd --create-home --uid 1000 app \
     && mkdir /data && chown app:app /data
 
+# The `claude` CLI for the oauth engine (TRI_DEPLOY_ENGINE=oauth, scripts/deploy.sh), at the version tried
+# on the workstation. Installed before the code is copied, so a code change keeps this layer in the build cache
+# (the download stalled a build for 20 min on the NAS, 16/11).
+ENV HOME=/home/app PATH=/home/app/.local/bin:$PATH
+USER app
+RUN curl -fsSL https://claude.ai/install.sh | bash -s 2.1.296 && claude --version
+USER root
+
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
@@ -39,10 +47,6 @@ RUN DJANGO_SECRET_KEY=build-only-collectstatic python manage.py collectstatic --
     && chmod +x docker/entrypoint.sh
 
 USER app
-# The `claude` CLI for the oauth engine (TRI_DEPLOY_ENGINE=oauth, scripts/deploy.sh), at the version tried
-# on the workstation.
-ENV HOME=/home/app PATH=/home/app/.local/bin:$PATH
-RUN curl -fsSL https://claude.ai/install.sh | bash -s 2.1.296 && claude --version
 VOLUME /data
 EXPOSE 8000
 

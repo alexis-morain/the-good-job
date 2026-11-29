@@ -33,6 +33,8 @@ INSTALLED_APPS = [
     "onboarding",
     "llm",
     "supervision",
+    "treg",
+    "contacts",
 ]
 
 MIDDLEWARE = [
@@ -139,6 +141,8 @@ CLAUDE_ENGINE = env("CLAUDE_ENGINE", "").strip().lower()
 DEV_EMAILS = [email.lower() for email in env_list("DEV_EMAILS")]
 # Fernet keys that seal the OpenRouter key of each person (accounts/openrouter.py): the first seals, all open.
 OPENROUTER_KEYS_FERNET = fernet_keys(CLAUDE_ENGINE)
+# treg (treg/client.py), on each person's own key: "http" calls https://treg.to, "fake" answers by itself (tests).
+TREG_ENGINE = env("TREG_ENGINE", "http").strip().lower()
 # `claude` binary for the oauth engine (llm/oauth.py).
 CLAUDE_BIN = env("CLAUDE_BIN", "claude").strip() or "claude"
 
@@ -166,6 +170,8 @@ SCRAPER_STORAGE = Path(env("SCRAPER_STORAGE", "") or BASE_DIR / "data" / "scrape
 SCRAPER_TIMEOUT_S = env_int("SCRAPER_TIMEOUT_S", 5400)
 # HTTP proxy the actor goes out by (the VPN's proxy on the host), given to it as HTTPS_PROXY and HTTP_PROXY.
 SCRAPER_PROXY_URL = env_proxy_url("SCRAPER_PROXY_URL")
+# Key of the La bonne alternance API, given to the actor alone; without it the source is left out of the run.
+LBA_API_TOKEN = env("LBA_API_TOKEN", "")
 # With it set, `collecte` refuses to run without the proxy, so the actor never goes out by the host's own IP.
 SCRAPER_PROXY_REQUIRED = env_bool("SCRAPER_PROXY_REQUIRED")
 # 500 is reached in 7 days by ten sources of sixteen (measurement run of 13/10, spec 4.7).

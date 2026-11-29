@@ -172,11 +172,14 @@ def csrf_failure(request, reason=""):
 @require_safe
 def privacy(request):
     """The privacy page. Its durations are read from the constants that apply them, so it cannot drift."""
+    from contacts import caps  # contacts builds on accounts
+
     return render(request, "accounts/privacy.html", {
         "full_text_days": FULL_TEXT_DAYS, "offer_days": OFFER_DAYS, "code_days": purge_login_codes.KEEP.days,
         "session_days": settings.SESSION_COOKIE_AGE // 86400, "backup_days": BACKUP_DAYS,
         "journal_days": journal.KEEP.days, "failure_days": purge_login_codes.KEEP.days,
-        "kept_hours": int(deletion.CODE_KEEP.total_seconds() // 3600), "legal_email": settings.LEGAL_EMAIL})
+        "kept_hours": int(deletion.CODE_KEEP.total_seconds() // 3600), "legal_email": settings.LEGAL_EMAIL,
+        "searches_per_day": caps.SEARCHES_PER_DAY, "mails_per_day": caps.MAILS_PER_DAY})
 
 
 @require_safe

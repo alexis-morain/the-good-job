@@ -1,0 +1,57 @@
+{# « Trouver qui recrute » for one offer of the « Oui » tab (contacts/views.py, decorate). Context: offer, id, finder. #}
+<section class="contacts" aria-labelledby="qui-{{ id }}">
+  <h3 class="contacts__title" id="qui-{{ id }}">Qui recrute</h3>
+  {% if not offer.employer %}
+  <p class="small muted">L’employeur n’est pas nommé dans l’offre : impossible de chercher qui recrute.</p>
+  {% else %}
+  {% if finder.contacts %}
+  <ul class="contacts__list" role="list">
+    {% for contact in finder.contacts %}
+    <li class="contacts__person">
+      <p class="contacts__name">{% if contact.linkedin_url %}<a href="{{ contact.linkedin_url }}" target="_blank"
+        rel="noopener noreferrer nofollow">{{ contact.name }}<span class="visually-hidden">, profil LinkedIn, nouvel onglet</span></a>{% else %}{{ contact.name }}{% endif %}</p>
+      <p class="small muted">{% if contact.job_title %}{{ contact.job_title }} · {% endif %}{{ contact.get_reason_display }}</p>
+      <div class="contacts__actions">
+      <form method="post" action="{% url 'matching:message' id %}">
+        {% csrf_token %}<input type="hidden" name="personne" value="{{ contact.pk }}">
+        <button class="button button--secondary" type="submit">Préparer un message pour {{ contact.first_name }}</button>
+      </form>
+      {% if contact.email %}
+      <p class="small contacts__mail"><a href="mailto:{{ contact.email }}">{{ contact.email }}</a></p>
+      {% elif contact.mail_state == "missing" %}
+      <p class="small muted contacts__mail">Mail introuvable.</p>
+      {% elif finder.usable and not finder.running and finder.mails_left %}
+      <form method="post" action="{% url 'contacts:mail' id contact.pk %}">
+        {% csrf_token %}<button class="button button--secondary" type="submit">Voir son mail</button>
+        <span class="small muted">environ {{ finder.mail_cost }} sur votre compte treg</span>
+      </form>
+      {% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% if finder.running %}
+  <p class="small" role="status" data-contacts-poll="{% url 'contacts:state' id %}">Recherche en cours, cela prend
+    jusqu’à une minute. <a href="?avis=yes#offre-{{ id }}">Actualiser la page</a></p>
+  {% elif finder.message %}
+  <p class="small">{{ finder.message }}</p>
+  {% endif %}
+  {% if not finder.usable %}
+  <p class="small"><a href="{% url 'treg:connect' %}?retour=offres">Brancher treg pour trouver qui recrute</a></p>
+  {% elif not finder.running %}
+  {% if finder.searches_left %}
+  <form method="post" action="{% url 'contacts:find' id %}">
+    {% csrf_token %}<button class="button button--secondary" type="submit">{% if finder.contacts %}Chercher de nouveau{% else %}Trouver qui recrute{% endif %}</button>
+    <span class="small muted">environ {{ finder.search_cost }} sur votre compte treg</span>
+  </form>
+  {% else %}
+  <p class="small muted">Vous avez fait vos {{ finder.searches_per_day }} recherches du jour. Vous pourrez en
+    relancer demain.</p>
+  {% endif %}
+  {% if finder.contacts and not finder.mails_left %}
+  <p class="small muted">Vous avez vu vos {{ finder.mails_per_day }} mails du jour.</p>
+  {% endif %}
+  {% endif %}
+  {% endif %}
+</section>

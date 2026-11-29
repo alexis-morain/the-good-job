@@ -46,4 +46,6 @@ ACTOR_SOURCES = [
     ActorSource("editis", "Editis", "https://editis.gestmax.fr", ["E", "K", "L"]),
     # 30/10, migration 0014: career sites of the ATS platforms, boards listed in jobs/data/ats-france.txt.
     ActorSource("ats", "ATS (Greenhouse, Lever, Workday…)", "", []),
+    # 16/11, migration 0015 (plan of 16/11): work-study offers of the state's platform, read with LBA_API_TOKEN.
+    ActorSource("la_bonne_alternance", "La bonne alternance", "https://labonnealternance.apprentissage.beta.gouv.fr", []),
 ]

@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}treg, The Good Job{% endblock %}
+{% block content %}
+<div class="question">
+  {% if state.connected %}
+  <h1 class="question__title">treg</h1>
+  <p class="lede">
+    {% if state.refused == "rejected" %}treg refuse votre clé pour l’instant. Collez une nouvelle clé ci-dessous.
+    {% elif state.refused == "credit" %}Il n’y a plus de crédit derrière votre clé. Ajoutez-en sur treg.to, puis
+      vérifiez de nouveau.
+    {% else %}treg est branché depuis le {{ state.connected_at|date:"j F Y" }}.{% endif %}
+  </p>
+  {% if state.refused %}
+  <form class="question__actions" method="post" action="{% url 'treg:recheck' %}">
+    {% csrf_token %}<button class="button" type="submit">Vérifier de nouveau</button>
+  </form>
+  {% endif %}
+  <p class="muted small">Vous voyez chaque dépense dans votre compte treg. Vous pouvez débrancher treg dans
+    <a href="{% url 'onboarding:my_data' %}">«&nbsp;Mes données&nbsp;»</a>.</p>
+  {% else %}
+  <h1 class="question__title">Brancher treg</h1>
+  <p class="lede">Pour trouver qui recrute derrière une offre et son adresse mail, The Good Job passe par votre
+    compte treg. Vous réglez vous-même ce que coûtent vos recherches.</p>
+  <ol class="education">
+    <li class="education__point">
+      <h2 class="education__heading">Où</h2>
+      <p>Créez un compte sur <a href="https://treg.to" rel="noopener noreferrer">https://treg.to</a>, ajoutez un peu
+        de crédit, puis copiez votre clé.</p>
+    </li>
+    <li class="education__point">
+      <h2 class="education__heading">Budget</h2>
+      <p>Environ {{ search_cost }} par recherche des personnes qui recrutent, et environ {{ mail_cost }} par adresse
+        mail trouvée. Une recherche qui ne trouve rien ne coûte presque rien.</p>
+    </li>
+    <li class="education__point">
+      <h2 class="education__heading">Votre clé</h2>
+      <p>Elle est gardée chiffrée, n’est jamais affichée et ne sert qu’à vos recherches. Débranchez-la quand vous
+        voulez dans «&nbsp;Mes données&nbsp;».</p>
+    </li>
+  </ol>
+  {% endif %}
+  {% if not state.connected or state.refused == "rejected" %}
+  <form method="post" action="{% url 'treg:connect' %}{% if back %}?retour={{ back }}{% endif %}" novalidate>
+    {% csrf_token %}
+    {% include "ui/_error_summary.html" with title="Vérifiez la clé" %}
+    {{ form.key.as_field_group }}
+    <div class="question__actions">
+      <button class="button" type="submit">Brancher treg</button>
+    </div>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

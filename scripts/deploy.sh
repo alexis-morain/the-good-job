@@ -293,6 +293,7 @@ build_env_files() {
   take scheduler DEFAULT_FROM_EMAIL req
   take scheduler MAIL_REPLY_TO req
   take scheduler SCRAPER_PROXY_URL req v_proxy
+  take scheduler LBA_API_TOKEN opt
   take scheduler HEALTHCHECKS_PING_URL opt v_https
   take scheduler ALERT_EMAIL opt
   for key in SCRAPER_MAX_RESULTS_PER_SOURCE SCRAPER_MAX_MINUTES_PER_SOURCE SCRAPER_TIMEOUT_S $CAPS; do

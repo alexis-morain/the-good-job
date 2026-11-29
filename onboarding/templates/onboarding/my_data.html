@@ -54,6 +54,32 @@
       {% endif %}
     </div>
     {% endif %}
+    <div class="my-data__row">
+      <dt>treg</dt>
+      {% if treg.connected %}
+      <dd>{% if treg.refused %}treg refuse votre clé pour l’instant.{% else %}Branché depuis le
+        {{ treg.connected_at|date:"j F Y" }}.{% endif %} La clé est gardée chiffrée et ne sert qu’à chercher qui
+        recrute. <a href="{% url 'treg:connect' %}">Voir l’état de la clé</a>
+        <form class="my-data__resubscribe" method="post" action="{% url 'treg:disconnect' %}">
+          {% csrf_token %}<button class="button button--secondary" type="submit">Débrancher treg</button>
+        </form>
+        <span class="my-data__detail">Débrancher efface la clé chez nous ; pensez à la supprimer aussi sur
+          treg.to.</span></dd>
+      {% else %}
+      <dd>Pas branché. Facultatif : sert à trouver qui recrute derrière une offre.
+        <a href="{% url 'treg:connect' %}">Brancher treg</a></dd>
+      {% endif %}
+    </div>
+    <div class="my-data__row">
+      <dt>Personnes trouvées</dt>
+      {% if people_found %}
+      <dd>{{ people_found }} personne{{ people_found|pluralize }} trouvée{{ people_found|pluralize }} pour vos
+        candidatures, visibles dans «&nbsp;Mes offres&nbsp;». Effacées avec l’offre, et au plus tard
+        {{ offer_days }} jours après la recherche.</dd>
+      {% else %}
+      <dd>Aucune personne trouvée pour vos candidatures.</dd>
+      {% endif %}
+    </div>
     {% if profile.user.status == "active" or profile.user.status == "unsubscribed" %}
     <div class="my-data__row">
       <dt>Mail du matin</dt>

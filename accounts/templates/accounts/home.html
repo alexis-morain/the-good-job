@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% load static %}
 {% block title %}The Good Job, les offres du jour déjà triées{% endblock %}
 {% block head %}
   <meta name="description" content="Chaque matin à 7 h, les offres d’emploi de la veille qui vous correspondent, notées sur 10 avec une phrase qui dit pourquoi. Tous les métiers, sans candidature automatique.">
@@ -7,184 +7,216 @@
   <meta property="og:description" content="Chaque matin à 7 h, les offres de la veille qui vous correspondent, notées sur 10 avec une raison. Vous triez d’un geste, les notes apprennent de vos choix.">
   <meta property="og:url" content="{{ site_url }}/">
   <meta property="og:locale" content="fr_FR">
+  <link rel="stylesheet" href="{% static 'ui/css/home.css' %}">
+  <script src="{% static 'ui/js/home.js' %}" defer></script>
+{% endblock %}
+{% block masthead_aside %}
+<nav class="hp-nav" aria-label="Sur cette page">
+  <a class="hp-nav__link" href="#note">Comment ça marche</a>
+  <a class="hp-nav__link" href="#cout">Ce que ça coûte</a>
+  <a class="hp-nav__link" href="#questions">Questions</a>
+  <a class="button hp-nav__cta" href="#inscription">Commencer</a>
+</nav>
 {% endblock %}
 {% block content %}
-<div class="home" id="inscription">
-  <div class="home__intro">
-    <h1 class="home__title">Les offres du jour, déjà triées, dans votre boîte à 7 h</h1>
-    <p class="lede">
-      The Good Job lit chaque nuit des sites d’emploi et des pages carrières, dans tous les domaines.
-      Chaque matin, un mail court : les offres qui vous correspondent, notées sur 10,
-      avec une phrase qui dit pourquoi.
+<div class="hp">
+
+<section class="hp-hero" id="inscription" aria-labelledby="titre">
+  <div class="hp-hero__text">
+    <h1 class="hp-hero__title" id="titre">Les offres du jour, déjà triées, dans votre boîte à 7&nbsp;h</h1>
+    <p class="hp-hero__lede">
+      The Good Job lit chaque nuit 26 sites d’emploi et les pages carrières de plus de 1&nbsp;300 entreprises.
+      Le matin, vous ne recevez que les offres qui vous vont, notées sur 10, avec la raison en une phrase.
     </p>
-    <p class="home__promise">
-      Il ne postule jamais à votre place.
-      Vous triez d’un geste, et les notes des jours suivants apprennent de vos choix.
-    </p>
-    <form class="home__form" method="post" action="{% url 'accounts:home' %}" novalidate>
+    <form class="hp-form" method="post" action="{% url 'accounts:home' %}" novalidate>
       {% csrf_token %}
       {% include "ui/_error_summary.html" %}
       {{ form.email.as_field_group }}
-      <button class="button home__submit" type="submit">Recevoir mon code</button>
+      <button class="button hp-form__submit" type="submit">Recevoir mon code</button>
     </form>
     {% if beta_full %}
-    <p class="home__note muted small">
+    <p class="hp-hero__note muted small">
       La bêta est complète. Vous avez déjà un compte ? Votre code arrive comme d’habitude.
       Sinon, laissez votre adresse : nous vous écrirons quand une place se libère.
     </p>
     {% else %}
-    <p class="home__note muted small">{% if beta %}Bêta gratuite, {{ capacity }} places. {% endif %}Environ 4 minutes,
+    <p class="hp-hero__note muted small">{% if beta %}Bêta gratuite, {{ capacity }} places. {% endif %}Environ 4 minutes,
       3 étapes.</p>
     {% endif %}
-    <p class="home__note small"><a href="{% url 'accounts:privacy' %}">Ce que nous gardons et pourquoi</a></p>
+    <ul class="hp-hero__promises small">
+      <li>Il ne postule jamais à votre place.</li>
+      <li>Aucune offre sponsorisée.</li>
+      <li><a href="{% url 'accounts:privacy' %}">Ce que nous gardons et pourquoi</a></li>
+    </ul>
   </div>
-  <figure class="home__sample">
-    <div class="card card--sheet">
-      <div class="card__head"><h2 class="card__title">Mardi · 6 offres à regarder</h2></div>
-      <ul class="sample-offers">
-        <li class="sample-offer">
-          <p class="sample-offer__title">Chargée de médiation culturelle</p>
-          <p class="sample-offer__meta muted small">Musée des Beaux-Arts, Lyon</p>
+
+  <figure class="hp-demo">
+    <div class="hp-demo__mail">
+      <div class="hp-demo__from">
+        <span class="wordmark__tabs" aria-hidden="true"><span></span><span></span><span></span></span>
+        <span class="hp-demo__sender">The Good Job</span>
+        <span class="hp-demo__time muted typed">Mardi, 7:00</span>
+      </div>
+      <p class="hp-demo__subject">Mardi · 6 offres à regarder</p>
+      <ol class="hp-deck" data-deck>
+        <li class="hp-card" data-verdict="yes">
+          <p class="hp-card__title">Chargée de médiation culturelle</p>
+          <p class="hp-card__meta muted small">Musée des Beaux-Arts, Lyon</p>
           {% include "ui/_gauge.html" with score=8 %}
-          <p class="card card--green card--strip">
-            Vous voulez parler aux publics : le poste est à moitié sur le terrain.
-          </p>
+          <p class="card card--green card--strip">Vous voulez parler aux publics : le poste est à moitié sur le terrain.</p>
+          <span class="hp-card__verdict" aria-hidden="true">Ça m’intéresse</span>
         </li>
-        <li class="sample-offer">
-          <p class="sample-offer__title">Assistante d’édition jeunesse</p>
-          <p class="sample-offer__meta muted small">Maison d’édition indépendante, Paris</p>
+        <li class="hp-card" data-verdict="no">
+          <p class="hp-card__title">Chargée de communication</p>
+          <p class="hp-card__meta muted small">Agence événementielle, Villeurbanne</p>
+          {% include "ui/_gauge.html" with score=4 %}
+          <p class="card card--green card--strip">Objectifs commerciaux chiffrés, et vous préférez une structure publique.</p>
+          <span class="hp-card__verdict" aria-hidden="true">Pas pour moi</span>
+        </li>
+        <li class="hp-card" data-verdict="maybe">
+          <p class="hp-card__title">Assistante d’édition jeunesse</p>
+          <p class="hp-card__meta muted small">Maison d’édition indépendante, Paris</p>
           {% include "ui/_gauge.html" with score=7 %}
-          <p class="card card--green card--strip">
-            L’édition jeunesse est dans vos métiers visés ; CDD de 8 mois.
-          </p>
+          <p class="card card--green card--strip">L’édition jeunesse est dans vos métiers visés ; CDD de 8 mois.</p>
+          <span class="hp-card__verdict" aria-hidden="true">Peut-être</span>
         </li>
-      </ul>
+        <li class="hp-card" data-verdict="yes">
+          <p class="hp-card__title">Chargée de projets éducatifs</p>
+          <p class="hp-card__meta muted small">Association, Grenoble, 2 jours de télétravail</p>
+          {% include "ui/_gauge.html" with score=9 %}
+          <p class="card card--green card--strip">Le travail avec les écoles revient trois fois dans vos réponses.</p>
+          <span class="hp-card__verdict" aria-hidden="true">Ça m’intéresse</span>
+        </li>
+      </ol>
+      <div class="hp-demo__sort" aria-hidden="true">
+        <span class="hp-demo__choice" data-choice="no">Pas pour moi</span>
+        <span class="hp-demo__choice" data-choice="maybe">Peut-être</span>
+        <span class="hp-demo__choice hp-demo__choice--yes" data-choice="yes">Ça m’intéresse</span>
+      </div>
     </div>
-    <figcaption class="home__caption muted small">
+    <figcaption class="hp-demo__caption muted small">
       Exemple avec des offres fictives. Notes générées par IA, la décision vous appartient.
     </figcaption>
   </figure>
-</div>
+</section>
 
-<section class="landing" aria-labelledby="journee">
-  <h2 class="landing__title" id="journee">Une journée avec The Good Job</h2>
-  <div class="landing__body">
-    <ol class="day">
-      <li class="day__moment">
-        <p class="day__time">Pendant la nuit</p>
-        <div class="day__text">
-          <h3 class="day__heading">Il lit les offres publiées la veille</h3>
-          <p>Des sites d’emploi, des sites publics et les pages carrières de plus de 1&nbsp;300 entreprises :
-            Welcome to the Jungle, HelloWork, Choisir le service public, Emploi territorial, EURES, ProfilCulture,
-            Service Civique, la FHF et une vingtaine d’autres. Claude résume chaque offre, puis la note pour vous
-            de 0 à 10, en relisant vos réponses.</p>
-        </div>
-      </li>
-      <li class="day__moment">
-        <p class="day__time typed">7 h</p>
-        <div class="day__text">
-          <h3 class="day__heading">Un mail court, les jours ouvrés</h3>
-          <p>Quinze offres au plus, les mieux notées d’abord. Sous chacune, une phrase dit ce qui vous correspond
-            ou ce qui coince. Le lien mène à l’annonce d’origine : vous postulez chez l’employeur, comme
-            d’habitude.</p>
-        </div>
-      </li>
-      <li class="day__moment">
-        <p class="day__time">Quand vous avez deux minutes</p>
-        <div class="day__text">
-          <h3 class="day__heading">Vous triez d’un geste</h3>
-          <p>Sur la page de tri, chaque offre va dans «&nbsp;Ça m’intéresse&nbsp;», «&nbsp;Peut-être&nbsp;» ou
-            «&nbsp;Pas pour moi&nbsp;», au doigt, à la souris ou au clavier. Les offres gardées restent dans
-            «&nbsp;Mes offres&nbsp;», avec où vous en êtes de votre candidature.</p>
-        </div>
-      </li>
-      <li class="day__moment">
-        <p class="day__time">Le samedi</p>
-        <div class="day__text">
-          <h3 class="day__heading">Ce qu’il a appris de vos choix</h3>
-          <p>Une fois par semaine, Claude relit vos derniers tris et écrit en quelques phrases ce qu’il en retient.
-            Les notes suivantes en tiennent compte. Une phrase vous paraît fausse ? Vous la corrigez dans
-            «&nbsp;Ma recherche&nbsp;».</p>
-        </div>
-      </li>
-    </ol>
+<section class="hp-sources" aria-labelledby="sources">
+  <h2 class="hp-sources__title" id="sources">Lu chaque nuit pour vous, dans tous les métiers</h2>
+  <div class="hp-sources__window">
+    <div class="hp-sources__track">
+      <ul class="hp-sources__list">
+        <li>Welcome to the Jungle</li><li>HelloWork</li><li>Choisir le service public</li>
+        <li>Emploi territorial</li><li>EURES</li><li>La bonne alternance</li><li>ProfilCulture</li>
+        <li>Service Civique</li><li>FHF</li><li>Meteojob</li><li>Free-Work</li><li>Livres Hebdo</li>
+        <li>Collective</li><li>JOIN</li><li>Teamtailor</li><li>Greenhouse</li><li>Lever</li><li>Workday</li>
+      </ul>
+      <ul class="hp-sources__list hp-sources__list--echo" aria-hidden="true">
+        <li>Welcome to the Jungle</li><li>HelloWork</li><li>Choisir le service public</li>
+        <li>Emploi territorial</li><li>EURES</li><li>La bonne alternance</li><li>ProfilCulture</li>
+        <li>Service Civique</li><li>FHF</li><li>Meteojob</li><li>Free-Work</li><li>Livres Hebdo</li>
+        <li>Collective</li><li>JOIN</li><li>Teamtailor</li><li>Greenhouse</li><li>Lever</li><li>Workday</li>
+      </ul>
+    </div>
+  </div>
+  <p class="hp-sources__more muted small">Et une dizaine d’autres sources, plus les pages carrières de 1&nbsp;300 entreprises.</p>
+</section>
+
+<section class="hp-feature" aria-labelledby="note">
+  <div class="hp-feature__text">
+    <h2 class="hp-h2" id="note">Une note sur 10, et la raison en une phrase</h2>
+    <p>Claude lit chaque offre en relisant vos réponses. Sous la note, il écrit ce qui vous correspond ou ce qui coince.
+      Trois secondes suffisent pour savoir si l’annonce mérite d’être ouverte.</p>
+    <p>Quinze offres au plus, les mieux notées d’abord, les jours ouvrés. Le lien mène à l’annonce d’origine : vous
+      postulez chez l’employeur, comme d’habitude.</p>
+  </div>
+  <div class="hp-feature__visual">
+    <div class="card card--sheet hp-sheet">
+      <div class="card__head"><h3 class="card__title">Infirmier en soins généraux</h3></div>
+      <p class="muted small">Centre hospitalier, Nantes · CDI · Nuit</p>
+      {% include "ui/_gauge.html" with score=6 %}
+      <p class="card card--green card--strip">Le CDI et la ville vous vont, mais vous avez écrit préférer le jour aux
+        gardes de nuit.</p>
+      <p class="hp-sheet__source muted small">Source : FHF · Voir l’offre</p>
+    </div>
   </div>
 </section>
 
-<section class="landing" aria-labelledby="questionnaire">
-  <h2 class="landing__title" id="questionnaire">Ce que vous lui dites</h2>
-  <div class="landing__body">
-    <p class="landing__lede">Quelques questions, une par écran. Chaque réponse garde sa couleur, du questionnaire
-      jusqu’à la synthèse, pour que vous sachiez toujours ce qui pèse sur la note.</p>
-    <dl class="kinds">
-      <div class="kinds__row">
-        <dt><span class="tag tag--pink">Ce que vous excluez</span></dt>
-        <dd>Le lieu, le télétravail, le contrat, le salaire plancher, des mots à refuser dans le titre. Une offre
-          qui ne passe pas ces filtres ne vous est jamais montrée, sauf si vous en faites une simple préférence.</dd>
-      </div>
-      <div class="kinds__row">
-        <dt><span class="tag tag--blue">Ce que vous préférez</span></dt>
-        <dd>Le secteur de l’employeur, le type de structure, ce qui compte pour vous dans un poste. Ces réponses
-          pèsent sur la note sans rien écarter.</dd>
-      </div>
-      <div class="kinds__row">
-        <dt><span class="tag tag--yellow">En vos mots</span></dt>
-        <dd>Ce que vous cherchez et ce que vous refusez, avec vos phrases. Votre CV si vous le voulez : Claude en
-          tire un profil sans vos coordonnées, et le fichier n’est jamais enregistré.</dd>
-      </div>
-      <div class="kinds__row">
-        <dt><span class="tag tag--green">Ce que j’ai compris</span></dt>
-        <dd>Avant le premier mail, Claude résume votre recherche. Chaque phrase montre de quelles réponses elle
-          vient, et vous la corrigez si elle se trompe. Puis un premier tri des offres de la veille, tout de
-          suite.</dd>
-      </div>
-    </dl>
+<section class="hp-feature hp-feature--flip" aria-labelledby="tri">
+  <div class="hp-feature__text">
+    <h2 class="hp-h2" id="tri">Triez d’un geste. Les notes apprennent de chaque choix.</h2>
+    <p>Chaque offre va dans «&nbsp;Ça m’intéresse&nbsp;», «&nbsp;Peut-être&nbsp;» ou «&nbsp;Pas pour moi&nbsp;»,
+      au doigt, à la souris ou au clavier. Les offres gardées restent dans «&nbsp;Mes offres&nbsp;», avec où vous en
+      êtes.</p>
+    <p>Le samedi, Claude relit vos tris et écrit ce qu’il en retient. Une phrase vous paraît fausse ? Vous la corrigez
+      dans «&nbsp;Ma recherche&nbsp;».</p>
+  </div>
+  <div class="hp-feature__visual">
+    <div class="card card--sheet hp-sheet">
+      <div class="card__head"><span class="tag tag--green">Ce que j’ai appris cette semaine</span>
+        <span class="muted small">Samedi</span></div>
+      <ul class="hp-learned">
+        <li>Vous gardez les postes au contact du public, même à temps partiel.</li>
+        <li>Vous écartez les agences privées, quelle que soit la note.</li>
+        <li>Lyon et Grenoble passent avant Paris.</li>
+      </ul>
+      <p class="hp-sheet__source muted small">Exemple fictif.</p>
+    </div>
   </div>
 </section>
 
-<section class="landing" aria-labelledby="cout">
-  <h2 class="landing__title" id="cout">Ce que ça coûte</h2>
-  <div class="landing__body landing__prose">
-    <p>The Good Job ne vous facture rien. L’IA qui lit les offres a un coût : chaque personne branche son propre compte
-      OpenRouter, le service qui donne accès à Claude, et règle directement ce qu’elle consomme. Personne ne
-      prend de marge au passage.</p>
-    <p class="landing__figures">Comptez <span class="typed">{{ signup_cost }}</span> pour l’inscription,
-      puis <span class="typed">{{ month_cost }}</span> par mois au plus.</p>
-    <p>Vous posez vous-même une limite de dépense. Quand elle est atteinte, la notation s’arrête et vous recevez un
-      mail. <a href="{% url 'accounts:openrouter_tutorial' %}">Créer un compte OpenRouter, pas à pas</a></p>
+<section class="hp-feature hp-feature--top" aria-labelledby="criteres">
+  <div class="hp-feature__text">
+    <h2 class="hp-h2" id="criteres">Vos critères, chacun à sa couleur</h2>
+    <p>Quelques questions, une par écran. Chaque réponse garde sa couleur jusqu’à la synthèse : vous savez toujours ce
+      qui pèse sur la note.</p>
+  </div>
+  <dl class="hp-kinds">
+    <div class="hp-kinds__row">
+      <dt><span class="tag tag--pink">Ce que vous excluez</span></dt>
+      <dd>Lieu, télétravail, contrat, salaire plancher. Une offre qui ne passe pas ces filtres ne vous est jamais
+        montrée.</dd>
+    </div>
+    <div class="hp-kinds__row">
+      <dt><span class="tag tag--blue">Ce que vous préférez</span></dt>
+      <dd>Le secteur, le type de structure, ce qui compte pour vous. Ça pèse sur la note sans rien écarter.</dd>
+    </div>
+    <div class="hp-kinds__row">
+      <dt><span class="tag tag--yellow">En vos mots</span></dt>
+      <dd>Ce que vous cherchez et refusez, avec vos phrases. Votre CV si vous voulez : il n’est jamais enregistré.</dd>
+    </div>
+    <div class="hp-kinds__row">
+      <dt><span class="tag tag--green">Ce que j’ai compris</span></dt>
+      <dd>Claude résume votre recherche, chaque phrase montre d’où elle vient. Puis un premier tri, tout de suite.</dd>
+    </div>
+  </dl>
+</section>
+
+<section class="hp-nevers" aria-labelledby="jamais">
+  <h2 class="hp-h2" id="jamais">Ce qu’il ne fera jamais</h2>
+  <ul class="hp-nevers__list">
+    <li><strong>Postuler à votre place.</strong> Il trie la lecture, la décision reste la vôtre.</li>
+    <li><strong>Vendre une place dans votre mail.</strong> Aucune entreprise ne paie pour apparaître.</li>
+    <li><strong>Garder votre CV.</strong> Il est lu en mémoire, puis oublié. Seul un profil sans coordonnées reste.</li>
+    <li><strong>Vous retenir.</strong> Un clic pour vous désabonner, un autre pour tout supprimer.</li>
+  </ul>
+</section>
+
+<section class="hp-cost" aria-labelledby="cout">
+  <h2 class="hp-h2" id="cout">Ce que ça coûte</h2>
+  <div class="hp-cost__body">
+    <p class="hp-cost__figures">
+      <span class="hp-cost__figure typed">{{ signup_cost }}</span> pour l’inscription,
+      puis <span class="hp-cost__figure typed">{{ month_cost }}</span> par mois au plus.
+    </p>
+    <p>The Good Job ne vous facture rien. L’IA qui lit les offres passe par votre propre compte OpenRouter, le service
+      qui donne accès à Claude : vous réglez ce que vous consommez, sans marge au passage, et vous posez vous-même la
+      limite. <a href="{% url 'accounts:openrouter_tutorial' %}">Créer un compte OpenRouter, pas à pas</a></p>
   </div>
 </section>
 
-<section class="landing" aria-labelledby="jamais">
-  <h2 class="landing__title" id="jamais">Ce qu’il ne fera jamais</h2>
-  <div class="landing__body">
-    <ul class="nevers">
-      <li><strong class="nevers__head">Postuler à votre place.</strong> Il trie la lecture, la décision reste la
-        vôtre.</li>
-      <li><strong class="nevers__head">Vendre une place dans votre mail.</strong> Aucune entreprise ne paie pour
-        apparaître, aucune offre n’est sponsorisée.</li>
-      <li><strong class="nevers__head">Garder votre CV.</strong> Il est lu en mémoire, puis oublié ; seul le profil
-        sans coordonnées reste, et vous le voyez.</li>
-      <li><strong class="nevers__head">Vous retenir.</strong> Un clic en bas de chaque mail suffit pour vous
-        désabonner, et «&nbsp;Mes données&nbsp;» supprime le compte avec tout ce qu’il contient.</li>
-    </ul>
-    <p class="small"><a href="{% url 'accounts:privacy' %}">Ce que nous gardons, combien de temps et pourquoi</a></p>
-  </div>
-</section>
-
-<section class="landing" aria-labelledby="code">
-  <h2 class="landing__title" id="code">Un code ouvert</h2>
-  <div class="landing__body landing__prose">
-    <p>The Good Job est publié sous licence AGPL-3.0. Chacun peut lire comment les offres sont collectées, notées
-      et envoyées, proposer une correction ou le faire tourner chez soi. Le site tourne sur un serveur personnel,
-      en France.</p>
-    {% if source_code_url %}<p><a href="{{ source_code_url }}" rel="noopener noreferrer">Lire le code source</a></p>{% endif %}
-  </div>
-</section>
-
-<section class="landing" aria-labelledby="questions">
-  <h2 class="landing__title" id="questions">Questions</h2>
-  <div class="landing__body faq">
+<section class="hp-faq" aria-labelledby="questions">
+  <h2 class="hp-h2" id="questions">Questions</h2>
+  <div class="faq">
     <details class="faq__item">
       <summary>Pour quels métiers ?</summary>
       <p>Tous, du soin à l’informatique, en passant par le commerce, le bâtiment ou la fonction publique : les postes
@@ -209,6 +241,12 @@
         moment dans «&nbsp;Ma recherche&nbsp;».</p>
     </details>
     <details class="faq__item">
+      <summary>Le code est-il ouvert ?</summary>
+      <p>Oui, sous licence AGPL-3.0. Chacun peut lire comment les offres sont collectées, notées et envoyées, proposer
+        une correction ou le faire tourner chez soi. Le site tourne sur un serveur personnel, en France.
+        {% if source_code_url %}<a href="{{ source_code_url }}" rel="noopener noreferrer">Lire le code source</a>{% endif %}</p>
+    </details>
+    <details class="faq__item">
       <summary>Qui est derrière ?</summary>
       <p>Un projet personnel, mené par une seule personne, sans investisseur ni publicité. Une question, un bug :
         <a href="{% url 'accounts:legal' %}">le contact est dans les mentions légales</a>.</p>
@@ -216,10 +254,11 @@
   </div>
 </section>
 
-<section class="landing landing--last" aria-labelledby="demain">
-  <h2 class="landing__title" id="demain">Votre premier tri, dans quatre minutes</h2>
-  <div class="landing__body">
-    <a class="button button--secondary" href="#inscription">Recevoir mon code</a>
-  </div>
+<section class="hp-end" aria-labelledby="demain">
+  <h2 class="hp-end__title" id="demain">Votre premier tri, dans quatre minutes</h2>
+  <p class="hp-end__text">Dès le jour ouvré suivant, à 7 h, les offres de la nuit vous attendent, déjà lues.</p>
+  <a class="button hp-end__button" href="#inscription">Recevoir mon code</a>
 </section>
+
+</div>
 {% endblock %}

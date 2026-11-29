@@ -35,6 +35,7 @@ MAX_LOG_BYTES = 1024 * 1024  # the end of the log is kept
 LOG_NAME = "actor.log"
 # Variables of the collection's environment the actor may see; the storage and the proxy are set apart.
 ENVIRONMENT = ("PATH", "HOME", "LANG", "LC_ALL", "TZ")
+LBA = "la_bonne_alternance"  # its API key, LBA_API_TOKEN, comes from the settings
 _SOURCE_KEY = re.compile(r"[a-z0-9_]{1,50}")
 
 
@@ -63,6 +64,8 @@ def build_input(sources, posted_within_days=None, max_results=None, mode="new-on
     boards = _ats_boards() if "ats" in sources else []
     if not boards and "ats" in sources:
         sources.remove("ats")  # the actor refuses `ats` without companies: the other sources still run
+    if not settings.LBA_API_TOKEN and LBA in sources:
+        sources.remove(LBA)  # the actor fails it without its key: same
     # Without sources the actor reads all of them, African and Canadian ones included.
     if not sources or not all(isinstance(key, str) and key for key in sources):
         raise ValueError("At least one actor source key is needed.")
@@ -110,6 +113,8 @@ def environment():
     proxy = settings.SCRAPER_PROXY_URL.strip()
     if proxy:
         env["HTTPS_PROXY"] = env["HTTP_PROXY"] = proxy  # httpx follows them, the actor has nothing to change
+    if settings.LBA_API_TOKEN:
+        env["LBA_API_TOKEN"] = settings.LBA_API_TOKEN
     return env
 
 

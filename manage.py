@@ -15,6 +15,8 @@ def main():
         os.environ["OPENROUTER_KEYS_FERNET"] = "dGVzdC1vbmx5LWZlcm5ldC1rZXktMDEyMzQ1Njc4OWE="
         # Assigned, not setdefault: an exported CLAUDE_ENGINE=oauth or api must never reach Claude from a test.
         os.environ["CLAUDE_ENGINE"] = "fake"
+        # Same for treg (treg/client.py): no test may spend a person's treg credit.
+        os.environ["TREG_ENGINE"] = "fake"
         # Assigned too: an exported BETA=0 must not change the wording the tests expect (they use override_settings).
         os.environ["BETA"] = "1"
         # Same for the ping key: no test may reach healthchecks.io, whatever the shell exports.

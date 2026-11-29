@@ -24,8 +24,10 @@ class Command(BaseCommand):
         requested = [source for source in requested if source.actor_source != collect.WTTJ]
         if not requested:
             raise CommandError("Aucune source de l’actor active : rien à lui demander.")
-        return requested, scraper.build_input([source.actor_source for source in requested], posted_within_days,
-                                              mode=mode)
+        actor_input = scraper.build_input([source.actor_source for source in requested], posted_within_days,
+                                          mode=mode)
+        # build_input leaves out a source it cannot run (ats without boards, LBA without its key): not requested.
+        return [source for source in requested if source.actor_source in actor_input["sources"]], actor_input
 
     def handle(self, *args, dry_run=False, posted_within_days=None, all_jobs=False, **options):
         if settings.SCRAPER_PROXY_REQUIRED and not settings.SCRAPER_PROXY_URL.strip():

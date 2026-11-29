@@ -13,4 +13,6 @@ urlpatterns = [
     path("", include("accounts.urls")),
     path("", include("onboarding.urls")),
     path("", include("matching.urls")),
+    path("", include("treg.urls")),
+    path("", include("contacts.urls")),
 ]

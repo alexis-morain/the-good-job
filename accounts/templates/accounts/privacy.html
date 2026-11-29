@@ -21,6 +21,13 @@
         ce que vous la déconnectiez dans «&nbsp;Mes données&nbsp;».</dd>
     </div>
     <div class="my-data__row">
+      <dt>Clé treg</dt>
+      <dd>Si vous branchez treg pour «&nbsp;Trouver qui recrute&nbsp;», sa clé est gardée chiffrée, comme celle
+        d’OpenRouter, jusqu’à ce que vous la débranchiez dans «&nbsp;Mes données&nbsp;» ou supprimiez votre compte.
+        Le site compte aussi vos recherches du jour ({{ searches_per_day }} recherches et {{ mails_per_day }} mails au
+        plus) ; ce compte est effacé le lendemain.</dd>
+    </div>
+    <div class="my-data__row">
       <dt>Réponses au questionnaire</dt>
       <dd>Vos filtres, vos préférences et vos textes, pour choisir et noter les offres.
         Gardées tant que votre compte existe. Vous les corrigez dans «&nbsp;Ma recherche&nbsp;».</dd>
@@ -112,13 +119,36 @@
     son côté.</p>
   <p>Les villes que vous tapez sont envoyées au service public geo.api.gouv.fr pour l’autocomplétion.</p>
 
+  <h2 id="qui-recrute">Les personnes trouvées par «&nbsp;Trouver qui recrute&nbsp;»</h2>
+  <p>Sur une offre de «&nbsp;Mes offres&nbsp;» à laquelle vous avez dit oui, «&nbsp;Trouver qui recrute&nbsp;»
+    cherche à votre demande les personnes à qui écrire chez l’employeur : celles qui recrutent, qui encadrent le
+    métier de l’offre ou qui dirigent la structure. Le but est unique : vous aider à adresser votre candidature à la
+    bonne personne.</p>
+  <p>Pour chacune, le site garde son nom, son poste, son profil LinkedIn public quand il est connu, et
+    son adresse mail professionnelle si vous la demandez, avec le domaine de l’employeur et la date de la recherche. Ces données
+    restent attachées à votre candidature et ne sont jamais montrées à un autre compte, ni lues par l’IA qui note
+    vos offres. Seuls le prénom et le poste de la personne que vous choisissez sont transmis à l’IA quand vous
+    préparez un message pour elle.</p>
+  <p>Elles viennent de treg (treg.to), par votre propre compte treg, et des fournisseurs qu’il interroge : Hunter
+    pour le site de l’employeur, crawl4ai pour les personnes, anymailfinder et les services de recherche de mail
+    de treg pour les adresses. Ces fournisseurs les tirent de sources publiques, comme les sites des employeurs et
+    les profils professionnels.</p>
+  <p>La base légale est l’intérêt légitime : celui de la personne qui cherche un emploi à joindre qui recrute, et
+    celui de l’employeur à recevoir des candidatures adressées. Seules des données professionnelles sont gardées.</p>
+  <p>Durée : celle de la candidature, au plus {{ offer_days }} jours. Les personnes trouvées sont effacées avec
+    l’offre quand elle est purgée, avec votre compte quand vous le supprimez, et dans tous les cas {{ offer_days }}
+    jours après la recherche.</p>
+  <p>Si vous êtes l’une de ces personnes, vous pouvez vous opposer à ce traitement, demander l’accès à vos données
+    ou leur effacement, en écrivant à <a href="mailto:{{ legal_email }}">{{ legal_email }}</a>.</p>
+
   <h2>Vos droits</h2>
   <ul>
     <li>Accès : «&nbsp;Mes données&nbsp;» montre ce que le site garde sur vous.</li>
     <li>Rectification : vous modifiez vos réponses dans «&nbsp;Ma recherche&nbsp;».</li>
     <li>Effacement : «&nbsp;Supprimer mon compte&nbsp;», dans «&nbsp;Mes données&nbsp;». C’est immédiat et
       définitif : le compte, ses réponses, son résumé de CV, ses avis, son suivi des candidatures, ses notes,
-      ses envois, ses sessions et ses codes de connexion sont effacés. Seuls les codes demandés depuis moins de {{ kept_hours }} heures
+      ses envois, ses clés, les personnes trouvées pour ses candidatures, ses sessions et ses codes de connexion sont
+      effacés. Seuls les codes demandés depuis moins de {{ kept_hours }} heures
       restent, sans adresse ni empreinte, pour le plafond d’envoi du site. Les sauvegardes, Resend, OpenRouter et Anthropic
       gardent ce qu’ils ont déjà reçu, comme indiqué plus haut.</li>
     <li>Opposition aux mails : chaque mail du matin et chaque relance porte un lien pour ne plus en recevoir.

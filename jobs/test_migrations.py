@@ -88,7 +88,7 @@ class ActorSourcesAlignmentTests(SimpleTestCase):
         """Adapt when a later migration adds a source to jobs/actor_sources.py."""
         self.assertEqual([tuple(source) for source in ACTOR_SOURCES],
                          list(MIGRATION_SOURCES) + list(MORE_MIGRATION_SOURCES) + list(FREELANCE_IT_SOURCES)
-                         + list(PUBLISHING_SOURCES) + list(ATS_SOURCES))
+                         + list(PUBLISHING_SOURCES) + list(ATS_SOURCES) + list(LBA_SOURCES))
 
 
 BEFORE_KIND = [("jobs", "0006_offer_prepass_tracking")]
@@ -234,6 +234,29 @@ class AtsMigrationTests(MigrationTestCase):
 
     def test_rerun_creates_nothing(self):
         ATS_MIGRATION.forwards(self.apps, None)
+        self.assertEqual(self.source(self.apps).count(), 1)
+
+    def test_backwards_drops_it_without_offers(self):
+        self.assertFalse(self.source(self.migrate(self.migrate_from)).exists())
+
+
+LBA_MIGRATION = import_module("jobs.migrations.0015_la_bonne_alternance")
+LBA_SOURCES = LBA_MIGRATION.ACTOR_SOURCES
+
+
+class LbaMigrationTests(MigrationTestCase):
+    """0015: La bonne alternance (plan of 16/11, section 5)."""
+    migrate_from = [("jobs", "0014_ats")]
+    migrate_to = [("jobs", "0015_la_bonne_alternance")]
+
+    def source(self, apps):
+        return apps.get_model("jobs", "Source").objects.filter(kind="actor", actor_source="la_bonne_alternance")
+
+    def test_created_active_for_everyone(self):
+        self.assertEqual(list(self.source(self.apps).values_list("domains", "state")), [([], "active")])
+
+    def test_rerun_creates_nothing(self):
+        LBA_MIGRATION.forwards(self.apps, None)
         self.assertEqual(self.source(self.apps).count(), 1)
 
     def test_backwards_drops_it_without_offers(self):

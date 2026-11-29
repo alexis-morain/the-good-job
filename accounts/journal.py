@@ -1,7 +1,7 @@
 """The account journal (arbitrage B of the security review of 21/10, the design plan).
 
 A backup brings back what was deleted or unsubscribed after it was taken. So every deletion, unsubscription,
-re-subscription and disconnection of OpenRouter also leaves one line in a text file outside the database, which Litestream does not replicate: it
+re-subscription and disconnection of OpenRouter or treg also leaves one line in a text file outside the database, which Litestream does not replicate: it
 must survive a restore of the database, not the loss of the disk. `manage.py rejouer_journal` applies again the lines
 that follow a restored backup.
 
@@ -36,7 +36,9 @@ RESUBSCRIPTION = "reabonnement"
 # The person erased their OpenRouter key: a restored backup must not bring it back (the replay erases only a key
 # connected before the line, so a later reconnection survives).
 OPENROUTER_DISCONNECTION = "deconnexion_openrouter"
-KINDS = (DELETION, UNSUBSCRIPTION, RESUBSCRIPTION, OPENROUTER_DISCONNECTION)
+# Same for the person's treg key (treg/keys.py).
+TREG_DISCONNECTION = "deconnexion_treg"
+KINDS = (DELETION, UNSUBSCRIPTION, RESUBSCRIPTION, OPENROUTER_DISCONNECTION, TREG_DISCONNECTION)
 
 KEEP = timedelta(days=BACKUP_DAYS + 1)
 SALT = "tri-offres.account.journal"

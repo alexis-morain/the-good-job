@@ -19,6 +19,11 @@ STOP_WORDS = frozenset("""
 """.split())
 
 
+# Short folded words that still name a job or its field (plan of 16/11, section 9: « IA » typed as a job gave no
+# word). Kept whole: no plural cut, « ux » stays « ux ».
+SHORT_JOB_WORDS = frozenset("ia rh bi ux ui qa rse seo sea crm erp sql php web dev".split())
+
+
 def fold(text):
     """Lowercase, accents dropped, every run of punctuation or space turned into one space."""
     text = unicodedata.normalize("NFKD", text or "")
@@ -49,11 +54,13 @@ _MASCULINE = {1: "er", 2: "eur", 3: "teur", 4: "ien"}
 
 
 def job_words(text):
-    """Folded words of `text` that may tell a job apart: gender marks dropped, 4 letters at least, not in
-    STOP_WORDS, a final s or x dropped so a plural meets its singular, a feminine ending read as the masculine."""
+    """Folded words of `text` that may tell a job apart: gender marks dropped, 4 letters at least (or in
+    SHORT_JOB_WORDS), not in STOP_WORDS, a final s or x dropped so a plural meets its singular, a feminine ending read as the masculine."""
     words = set()
     for word in fold(strip_marks(text)).split():
-        if len(word) >= MIN_WORD_LETTERS and word.isalpha() and word not in STOP_WORDS:
+        if word in SHORT_JOB_WORDS:
+            words.add(word)
+        elif len(word) >= MIN_WORD_LETTERS and word.isalpha() and word not in STOP_WORDS:
             word = word[:-1] if word[-1] in "sx" else word
             words.add(_FEMININE.sub(lambda match: _MASCULINE[match.lastindex], word))
     return words

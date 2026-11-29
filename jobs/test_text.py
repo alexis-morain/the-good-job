@@ -49,5 +49,12 @@ class JobWordsTests(SimpleTestCase):
         self.assertEqual(job_words("Administrateur.rice (H/F)"), {"administrateur"})
         self.assertEqual(job_words("Régisseur.se principal.e"), {"regisseur", "principal"})
 
+    def test_short_job_words_count(self):
+        # plan of 16/11, section 9: the typed job « IA » gave no word, so its offers without a ROME code went out
+        self.assertEqual(job_words("IA"), {"ia"})
+        self.assertEqual(job_words("RH, UX/UI et SEO"), {"rh", "ux", "ui", "seo"})
+        self.assertEqual(job_words("Growth Marketing IA"), {"growth", "marketing", "ia"})
+        self.assertEqual(job_words("Il a vu le lieu"), set())
+
     def test_plural_and_short_words(self):
         self.assertEqual(job_words("Les régisseurs du lieu"), {"regisseur"})

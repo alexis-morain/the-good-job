@@ -16,8 +16,10 @@ from accounts.models import OnboardingEvent, OpenRouterKey, Profile, SummaryStat
 from accounts.views import private_headers
 from jobs import rome_titles
 from jobs.filters import counter_text
+from jobs.models import OFFER_DAYS
 from matching import on_demand
 from onboarding import criteria, cv, cv_extract, finish, flow, forms, preferences, rome, summary, uploads
+from treg import keys as treg_keys
 
 logger = logging.getLogger(__name__)
 
@@ -604,7 +606,15 @@ def my_data(request):
     return render(request, "onboarding/my_data.html", {
         "section": "data", "profile": profile, "cv_rows": cv.describe(profile.cv_profile),
         "team": request.user.is_staff or request.user.is_superuser, **_key_row(request.user),
+        "treg": treg_keys.state(request.user), "people_found": _people_found(request.user),
+        "offer_days": OFFER_DAYS,
         **_summary_card(request, profile)})
+
+
+def _people_found(user):
+    from contacts.models import Contact  # contacts builds on onboarding's apps
+
+    return Contact.objects.filter(application__user=user).count()
 
 
 @discard_uploads

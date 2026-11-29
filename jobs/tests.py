@@ -51,10 +51,10 @@ class SourceTests(TestCase):
 
 
 class ActorSourcesTests(TestCase):
-    def test_twenty_six_unique_keys(self):
+    def test_twenty_seven_unique_keys(self):
         keys = [source.key for source in ACTOR_SOURCES]
-        self.assertEqual(len(keys), 26)
-        self.assertEqual(len(set(keys)), 26)
+        self.assertEqual(len(keys), 27)
+        self.assertEqual(len(set(keys)), 27)
 
     def test_domains_normalized(self):
         for source in ACTOR_SOURCES:

@@ -41,6 +41,13 @@
         {% endif %}
         <button class="button button--secondary" type="submit">Enregistrer</button>
       </form>
+      {% if tab == "yes" %}
+      <form class="history__form" method="post" action="{% url 'matching:message' id %}">
+        {% csrf_token %}
+        <button class="button button--secondary" type="submit">Préparer un message</button>
+      </form>
+      {% include "contacts/_contacts.html" with finder=score.finder %}
+      {% endif %}
     </li>
     {% endwith %}{% endfor %}
   </ol>

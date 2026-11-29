@@ -10,7 +10,7 @@ INSTANT = "%Y-%m-%dT%H:%M"
 
 class Command(BaseCommand):
     help = ("Après une restauration de la base : rejoue dans l’ordre les suppressions, désinscriptions, "
-            "réabonnements et déconnexions d’OpenRouter du journal des comptes postérieurs à l’instant de la "
+            "réabonnements et déconnexions d’OpenRouter et de treg du journal des comptes postérieurs à l’instant de la "
             "sauvegarde (docs/restauration.md). Aucun mail ne part. La sortie ne nomme les comptes que par leur clé.")
 
     def add_arguments(self, parser):
@@ -52,6 +52,10 @@ class Command(BaseCommand):
             # Only a key connected before the line: a reconnection after it survives.
             done = OpenRouterKey.objects.filter(user_id=user.pk, connected_at__lt=entry.at).exists()
             text, plan = "déconnecté d’OpenRouter", "à déconnecter d’OpenRouter"
+        elif entry.kind == journal.TREG_DISCONNECTION:
+            from treg.models import TregKey
+            done = TregKey.objects.filter(user_id=user.pk, connected_at__lt=entry.at).exists()
+            text, plan = "déconnecté de treg", "à déconnecter de treg"
         else:
             done, text, plan = user.status == User.Status.UNSUBSCRIBED, "réabonné", "à réabonner"
         if not done:
@@ -66,6 +70,9 @@ class Command(BaseCommand):
             unsubscribe.stop_user_mails(user, replay=True)
         elif entry.kind == journal.OPENROUTER_DISCONNECTION:
             openrouter.disconnect(user, before=entry.at, replay=True)
+        elif entry.kind == journal.TREG_DISCONNECTION:
+            from treg import keys as treg_keys
+            treg_keys.disconnect(user, before=entry.at, replay=True)
         else:
             unsubscribe.resume_mails(user, replay=True)
         self.stdout.write(f"{head} : compte {key} {text}.")

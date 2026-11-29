@@ -12,4 +12,5 @@ urlpatterns = [
     path("mes-offres/", views.history, name="history"),
     # At most 18 digits, as views.OFFER_ID: a longer key would overflow SQLite's integer.
     re_path(r"^mes-offres/(?P<offer_id>[0-9]{1,18})/$", views.follow, name="follow"),
+    re_path(r"^mes-offres/(?P<offer_id>[0-9]{1,18})/message/$", views.prepare_message, name="message"),
 ]
