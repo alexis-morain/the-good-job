@@ -1246,3 +1246,42 @@ main:has(.sort) { overflow-x: clip; }  /* a sheet flying off must not widen the 
 .plug__heading + .my-data__assistants { margin-top: var(--space-3); }
 .my-data__assistant { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
 .consent .question__actions { flex-wrap: wrap; }
+
+/* « Mon parcours » (career/): ruled sections, each experience a light block, fields two by two on a computer. */
+.parcours__start { margin-top: var(--space-7); padding-top: var(--space-5); border-top: 1px solid var(--line); }
+.parcours__start h2 { margin-bottom: var(--space-2); }
+.parcours__start .field + .cv-drop, .parcours__start .cv-drop { margin-top: var(--space-4); }
+.parcours__form { margin-top: var(--space-6); }
+.parcours__group { border: 0; margin: var(--space-7) 0 0; padding: 0; min-width: 0; }
+.parcours__group:first-of-type { margin-top: 0; }
+.parcours__group > legend { padding: 0; margin-bottom: var(--space-2); }
+.parcours__item { margin: var(--space-5) 0 0; padding: var(--space-4); border: 1px solid var(--line);
+  border-radius: var(--corner); min-width: 0; }
+.parcours__item > legend { padding: 0 var(--space-2); }
+.parcours__grid { display: grid; gap: var(--space-4); }
+.parcours__grid .field, .parcours__grid .field + .field { margin: 0; }
+.parcours__grid .input { width: 100%; }
+.parcours__group > .field + .field { margin-top: var(--space-5); }
+@media (min-width: 48rem) {
+  .parcours__grid { grid-template-columns: 1fr 1fr; }
+  .parcours__grid .field:has(textarea) { grid-column: 1 / -1; }
+}
+/* « Mes offres », under a « Oui »: the message, the CV and the letter for the offer, side by side, wrapping. */
+.history__apply { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-4); }
+.history__apply form { margin: 0; }
+/* « CV pour cette offre »: the preview drawn as a sheet, the way the PDF lays it out. */
+.cv-sheet { margin: var(--space-5) 0; padding: var(--space-5); border: 1px solid var(--line);
+  border-radius: var(--corner); background: var(--surface); display: grid; gap: var(--space-2); }
+.cv-sheet p, .cv-sheet ul { margin: 0; }
+.cv-sheet__head { display: grid; gap: var(--space-1); }
+.cv-sheet__name { font-size: var(--size-xl); font-weight: 700; }
+.cv-sheet__contact, .cv-sheet__period { color: var(--ink-muted); font-size: var(--size-s); overflow-wrap: anywhere; }
+.cv-sheet__title { font-weight: 600; margin-top: var(--space-2); }
+.cv-sheet__heading { font-size: var(--size-m); margin-top: var(--space-4); padding-bottom: var(--space-1);
+  border-bottom: 1px solid var(--line); }
+.cv-sheet__item { margin-top: var(--space-2); }
+.cv-sheet__item h3 { font-size: var(--size-m); margin: 0; }
+.cv-sheet__item ul { padding-left: var(--space-5); margin-top: var(--space-1); }
+.cv-sheet__plain { list-style: none; padding: 0; }
+.message__subtitle { font-size: var(--size-m); margin: var(--space-7) 0 var(--space-4); }
+.parcours > p:last-child { margin-top: var(--space-6); }

@@ -44,10 +44,20 @@
         <button class="button button--secondary" type="submit">Enregistrer</button>
       </form>
       {% if tab == "yes" %}
-      <form class="history__form" method="post" action="{% url 'matching:message' id %}">
-        {% csrf_token %}
-        <button class="button button--secondary" type="submit">Préparer un message</button>
-      </form>
+      <div class="history__apply">
+        <form method="post" action="{% url 'matching:message' id %}">
+          {% csrf_token %}
+          <button class="button button--secondary" type="submit">Préparer un message</button>
+        </form>
+        <form method="post" action="{% url 'career:offer_cv' id %}">
+          {% csrf_token %}
+          <button class="button button--secondary" type="submit">CV pour cette offre</button>
+        </form>
+        <form method="post" action="{% url 'career:offer_letter' id %}">
+          {% csrf_token %}
+          <button class="button button--secondary" type="submit">{% if offer.is_mission %}Proposition pour cette mission{% else %}Lettre pour cette offre{% endif %}</button>
+        </form>
+      </div>
       {% include "contacts/_contacts.html" with finder=score.finder %}
       {% endif %}
     </li>

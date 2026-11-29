@@ -1,0 +1,26 @@
+{% load ui %}{% include "ui/_error_summary.html" with form=upload_form %}
+<form class="cv-upload" method="post" action="{% url 'career:upload' %}" enctype="multipart/form-data" novalidate
+      data-cv-upload>
+  {% csrf_token %}
+  {% if upload_form.consent %}{% include "career/_consent.html" with field=upload_form.consent %}{% endif %}
+  <div class="cv-drop" data-cv-drop>
+    {% with field=upload_form.cv %}
+    <div class="field file-field{% if field.errors %} field--error{% endif %}" id="field-{{ field.html_name }}">
+      <label class="field-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+      <p class="field-hint" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</p>
+      {% if field.errors %}
+      <p class="field-error" id="{{ field.auto_id }}_error">{% icon "alert" %}{{ field.errors|join:" " }}</p>
+      {% endif %}
+      {{ field }}<label class="button button--secondary file-field__pick" for="{{ field.id_for_label }}"
+      >{% icon "file" %}Choisir un fichier</label>
+      <p class="file-field__status" id="{{ field.auto_id }}_status" aria-live="polite" data-file-status
+         hidden>Aucun fichier choisi</p>
+    </div>
+    {% endwith %}
+    <p class="cv-drop__hint" data-cv-drop-hint hidden>Vous pouvez aussi déposer le fichier ici.</p>
+  </div>
+  <div class="cv-upload__actions">
+    <button class="button{% if career %} button--secondary{% endif %}" type="submit" data-cv-send>Lire mon CV</button>
+  </div>
+  <p class="cv-upload__busy" role="status" data-cv-busy data-text="Je lis votre CV…"></p>
+</form>

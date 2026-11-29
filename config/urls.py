@@ -16,4 +16,5 @@ urlpatterns = [
     path("", include("treg.urls")),
     path("", include("contacts.urls")),
     path("", include("assistant.urls")),
+    path("", include("career.urls")),
 ]

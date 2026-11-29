@@ -1,0 +1,54 @@
+{% extends "onboarding/account.html" %}
+{% block title %}CV pour cette offre, The Good Job{% endblock %}
+{% block page %}
+<div class="history message">
+  <h1>CV pour cette offre</h1>
+  {% include "career/_offer_line.html" %}
+  {% if error %}
+  <p class="notice" role="status">{{ error }}</p>
+  {% if empty %}<p><a class="button" href="{% url 'career:parcours' %}">Remplir mon parcours</a></p>{% endif %}
+  {% else %}
+  <p class="question__why">Choisi dans votre parcours, sans rien y ajouter : les réalisations reformulées sont
+    vérifiées contre les vôtres. Relisez avant d’envoyer ; ce CV n’est gardé nulle part.</p>
+  <article class="cv-sheet" aria-label="Aperçu du CV">
+    <header class="cv-sheet__head">
+      {% if cv.identity.name %}<p class="cv-sheet__name">{{ cv.identity.name }}</p>{% endif %}
+      <p class="cv-sheet__contact">{% for part in contact %}{{ part }}{% if not forloop.last %} · {% endif %}{% endfor %}</p>
+      <p class="cv-sheet__title">{{ cv.title }}</p>
+      {% if cv.accroche %}<p>{{ cv.accroche }}</p>{% endif %}
+    </header>
+    {% if cv.experiences %}
+    <h2 class="cv-sheet__heading">Expériences</h2>
+    {% for item in cv.experiences %}
+    <section class="cv-sheet__item">
+      <h3>{{ item.title }}{% if item.employer %}, {{ item.employer }}{% endif %}</h3>
+      <p class="cv-sheet__period">{% if item.start %}{{ item.start }}{% endif %}{% if item.start and item.end %} - {% endif %}{% if item.end %}{{ item.end }}{% endif %}{% if item.place %}{% if item.start or item.end %}, {% endif %}{{ item.place }}{% endif %}</p>
+      {% if item.achievements %}<ul>{% for text in item.achievements %}<li>{{ text }}</li>{% endfor %}</ul>{% endif %}
+    </section>
+    {% endfor %}
+    {% endif %}
+    {% if cv.skills %}<h2 class="cv-sheet__heading">Compétences</h2>
+    <p>{{ cv.skills|join:" · " }}</p>{% endif %}
+    {% if cv.education %}<h2 class="cv-sheet__heading">Formations</h2>
+    <ul class="cv-sheet__plain">{% for item in cv.education %}<li>{{ item.title }}{% if item.school %}, {{ item.school }}{% endif %}{% if item.year %}, {{ item.year }}{% endif %}</li>{% endfor %}</ul>{% endif %}
+    {% if cv.languages %}<h2 class="cv-sheet__heading">Langues</h2>
+    <p>{{ cv.languages|join:" · " }}</p>{% endif %}
+  </article>
+  {% if not cv.identity.name %}<p class="small muted">Votre nom n’apparaît pas : ajoutez vos coordonnées dans
+    <a href="{% url 'career:parcours' %}">Mon parcours</a>.</p>{% endif %}
+  <form class="message__actions" method="post" action="{% url 'career:offer_cv_pdf' offer.pk %}">
+    {% csrf_token %}<input type="hidden" name="choix" value="{{ choice }}">
+    <button class="button" type="submit">Télécharger le PDF</button>
+  </form>
+  <p class="small muted">Une erreur, un oubli ? Corrigez <a href="{% url 'career:parcours' %}">Mon parcours</a>, puis
+    préparez le CV de nouveau.</p>
+  {% endif %}
+  {% if not empty %}
+  <form class="history__form" method="post" action="{% url 'career:offer_cv' offer.pk %}">
+    {% csrf_token %}
+    <button class="button button--secondary" type="submit">{% if error %}Réessayer{% else %}Préparer un autre CV{% endif %}</button>
+  </form>
+  {% endif %}
+  <p><a href="{% url 'matching:history' %}?avis=yes#offre-{{ offer.pk }}">Retour à Mes offres</a></p>
+</div>
+{% endblock %}

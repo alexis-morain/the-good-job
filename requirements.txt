@@ -25,3 +25,7 @@ PyJWT==2.15.1
 cryptography==50.0.2
 cffi==2.1.1
 pycparser==3.11
+# PDF of the CV and the letter for one offer (career/pdf.py), standard fonts, nothing embedded.
+fpdf2==2.9.0
+pillow==13.0.0
+fonttools==4.69.1

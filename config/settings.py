@@ -36,6 +36,7 @@ INSTALLED_APPS = [
     "treg",
     "contacts",
     "assistant",
+    "career",
 ]
 
 MIDDLEWARE = [

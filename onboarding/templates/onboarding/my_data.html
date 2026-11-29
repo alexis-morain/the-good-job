@@ -35,6 +35,21 @@
       <dd>Aucun CV envoyé.</dd>
       {% endif %}
     </div>
+    <div class="my-data__row">
+      <dt>Mon parcours</dt>
+      {% if career %}
+      <dd>Consentement donné le {{ career.consented_at|date:"j F Y" }}. Sert au CV et à la lettre pour une offre,
+        jamais au tri. <a href="{% url 'career:parcours' %}">Voir et corriger mon parcours</a>
+        <span class="my-data__detail">{{ career.counts.experiences }} expérience{{ career.counts.experiences|pluralize }},
+          {{ career.counts.achievements }} réalisation{{ career.counts.achievements|pluralize }},
+          {{ career.counts.skills }} compétence{{ career.counts.skills|pluralize }},
+          {{ career.counts.education }} formation{{ career.counts.education|pluralize }}.
+          <a href="{% url 'career:export' %}">Télécharger mon parcours</a></span></dd>
+      {% else %}
+      <dd>Aucun parcours gardé. <a href="{% url 'career:parcours' %}">Remplir mon parcours</a> pour préparer un CV
+        et une lettre pour chaque offre à laquelle vous dites oui.</dd>
+      {% endif %}
+    </div>
     {% if key_required or key_connected %}
     <div class="my-data__row">
       <dt>OpenRouter</dt>

@@ -1,0 +1,98 @@
+{% extends "onboarding/account.html" %}{% load ui %}
+{% block title %}Mon parcours, The Good Job{% endblock %}
+{% block page %}
+<div class="question parcours">
+  <h1 class="question__title">Mon parcours</h1>
+  <p class="question__why">Vos expériences, réalisations, compétences et formations. Pour chaque offre que vous
+    gardez, The Good Job en tire un CV et une lettre, sans rien ajouter. Le tri ne le lit pas.</p>
+  {% if saved %}<p class="notice" role="status">Parcours enregistré.</p>{% endif %}
+
+  {% if not career %}
+  <section class="parcours__start" aria-labelledby="parcours-cv-title">
+    <h2 id="parcours-cv-title">Partir de votre CV</h2>
+    <p class="field-hint">Claude le lit une fois pour remplir votre parcours ; vous corrigez ensuite. Le fichier est
+      supprimé dès la lecture.</p>
+    {% include "career/_upload.html" %}
+  </section>
+  <section class="parcours__start" aria-labelledby="parcours-manual-title">
+    <h2 id="parcours-manual-title">Ou le remplir à la main</h2>
+    {% include "ui/_error_summary.html" with form=start_form %}
+    <form method="post" action="{% url 'career:start' %}" novalidate>
+      {% csrf_token %}
+      {% include "career/_consent.html" with field=start_form.consent %}
+      <div class="cv-upload__actions">
+        <button class="button button--secondary" type="submit">Remplir à la main</button>
+      </div>
+    </form>
+  </section>
+  {% else %}
+  {% if empty %}<p class="notice">Votre parcours est vide. Remplissez-le ci-dessous, ou partez de votre CV plus
+    bas.</p>{% endif %}
+  <form class="parcours__form" method="post" action="{% url 'career:parcours' %}" novalidate>
+    {% csrf_token %}
+    {% include "ui/_error_summary.html" with form=form title="Une ligne est à revoir" %}
+    <fieldset class="parcours__group">
+      <legend><h2>Vos coordonnées sur le CV</h2></legend>
+      <p class="field-hint">Posées par le site dans le PDF, jamais envoyées à Claude.</p>
+      <div class="parcours__grid">
+        {% include "ui/field.html" with field=form.identity_name %}
+        {% include "ui/field.html" with field=form.identity_city %}
+        {% include "ui/field.html" with field=form.identity_phone %}
+        {% include "ui/field.html" with field=form.identity_email %}
+        {% include "ui/field.html" with field=form.identity_link %}
+      </div>
+    </fieldset>
+    <fieldset class="parcours__group">
+      <legend><h2>Expériences</h2></legend>
+      <p class="field-hint">Dans l’ordre du CV, la plus récente d’abord. Videz le poste pour retirer une expérience.
+        Écrivez les réalisations avec vos chiffres : seuls ceux-là pourront apparaître.</p>
+      {% for slot in form.experience_slots %}
+      <fieldset class="parcours__item">
+        <legend class="field-label">Expérience {{ slot.number }}</legend>
+        <div class="parcours__grid">{% for field in slot.fields %}
+          {% include "ui/field.html" %}{% endfor %}
+        </div>
+      </fieldset>
+      {% endfor %}
+    </fieldset>
+    <fieldset class="parcours__group">
+      <legend><h2>Compétences et langues</h2></legend>
+      {% include "ui/field.html" with field=form.skills %}
+      {% include "ui/field.html" with field=form.languages %}
+    </fieldset>
+    <fieldset class="parcours__group">
+      <legend><h2>Formations</h2></legend>
+      <p class="field-hint">Videz l’intitulé pour retirer une formation.</p>
+      {% for slot in form.education_slots %}
+      <fieldset class="parcours__item">
+        <legend class="field-label">Formation {{ slot.number }}</legend>
+        <div class="parcours__grid">{% for field in slot.fields %}
+          {% include "ui/field.html" %}{% endfor %}
+        </div>
+      </fieldset>
+      {% endfor %}
+    </fieldset>
+    <div class="question__actions">
+      <button class="button" type="submit">Enregistrer mon parcours</button>
+    </div>
+  </form>
+
+  <section class="parcours__start" aria-labelledby="parcours-cv-title">
+    <h2 id="parcours-cv-title">Repartir d’un CV</h2>
+    <p class="field-hint">Remplace les expériences, compétences, formations et langues par celles du CV. Vos
+      coordonnées restent.</p>
+    {% include "career/_upload.html" %}
+  </section>
+
+  <div class="danger-zone">
+    <p><a href="{% url 'career:export' %}">Télécharger mon parcours (JSON)</a></p>
+    <form method="post" action="{% url 'career:delete' %}">
+      {% csrf_token %}<button class="button button--danger" type="submit">Supprimer mon parcours</button>
+    </form>
+    <p class="small muted">Consentement donné le {{ career.consented_at|date:"j F Y" }}. Supprimer le parcours le
+      retire.</p>
+  </div>
+  {% endif %}
+  <p><a href="{% url 'onboarding:my_data' %}">Retour à Mes données</a></p>
+</div>
+{% endblock %}

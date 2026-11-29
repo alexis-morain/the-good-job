@@ -1,0 +1,53 @@
+{% extends "onboarding/account.html" %}
+{% block title %}{% if offer.is_mission %}Proposition pour cette mission{% else %}Lettre pour cette offre{% endif %}, The Good Job{% endblock %}
+{% block page %}
+<div class="history message">
+  <h1>{% if offer.is_mission %}Proposition pour cette mission{% else %}Lettre pour cette offre{% endif %}</h1>
+  {% include "career/_offer_line.html" %}
+  {% if error %}
+  <p class="notice" role="status">{{ error }}</p>
+  {% else %}
+  {% if offer.is_mission %}
+  <p class="question__why">Une proposition de collaboration, écrite avec les seuls faits de votre parcours, de votre
+    recherche et de la mission. Relisez et corrigez ici : le PDF reprend votre texte tel quel. Ajoutez vous-même
+    votre TJM et vos disponibilités. Rien n’est gardé.</p>
+  {% else %}
+  <p class="question__why">Écrite avec les seuls faits de votre parcours, de votre recherche et de l’offre.
+    Relisez et corrigez ici : le PDF reprend votre texte tel quel. Ajoutez vous-même vos disponibilités ou vos
+    prétentions si l’offre les demande. Rien n’est gardé.</p>
+  {% endif %}
+  <form class="message__fields" method="post" action="{% url 'career:offer_letter_pdf' offer.pk %}">
+    {% csrf_token %}
+    <div class="field">
+      <label class="field-label" for="lettre-objet">Objet</label>
+      <textarea id="lettre-objet" name="objet" rows="1" maxlength="{{ subject_max }}">{{ texts.objet }}</textarea>
+      <button class="button button--secondary" type="button" data-copy="lettre-objet" hidden>Copier l’objet</button>
+    </div>
+    <div class="field">
+      <label class="field-label" for="lettre-texte">{% if offer.is_mission %}Proposition{% else %}Lettre{% endif %}</label>
+      <textarea id="lettre-texte" name="lettre" rows="16" maxlength="{{ letter_max }}">{{ texts.lettre }}</textarea>
+      <button class="button button--secondary" type="button" data-copy="lettre-texte" hidden>{% if offer.is_mission %}Copier la proposition{% else %}Copier la lettre{% endif %}</button>
+    </div>
+    <button class="button" type="submit">Télécharger le PDF</button>
+  </form>
+  <h2 class="message__subtitle">{% if offer.is_mission %}Pour les formulaires des plateformes{% else %}Pour les formulaires de candidature{% endif %}</h2>
+  <div class="message__fields">
+    <div class="field">
+      <label class="field-label" for="pourquoi-nous">Pourquoi nous ?</label>
+      <textarea id="pourquoi-nous" rows="5">{{ texts.pourquoi_nous }}</textarea>
+      <button class="button button--secondary" type="button" data-copy="pourquoi-nous" hidden>Copier « Pourquoi nous ? »</button>
+    </div>
+    <div class="field">
+      <label class="field-label" for="pourquoi-poste">{% if offer.is_mission %}Pourquoi cette mission ?{% else %}Pourquoi ce poste ?{% endif %}</label>
+      <textarea id="pourquoi-poste" rows="5">{{ texts.pourquoi_poste }}</textarea>
+      <button class="button button--secondary" type="button" data-copy="pourquoi-poste" hidden>Copier « {% if offer.is_mission %}Pourquoi cette mission ?{% else %}Pourquoi ce poste ?{% endif %} »</button>
+    </div>
+  </div>
+  {% endif %}
+  <form class="history__form" method="post" action="{% url 'career:offer_letter' offer.pk %}">
+    {% csrf_token %}
+    <button class="button button--secondary" type="submit">{% if error %}Réessayer{% elif offer.is_mission %}Écrire une autre proposition{% else %}Écrire une autre lettre{% endif %}</button>
+  </form>
+  <p><a href="{% url 'matching:history' %}?avis=yes#offre-{{ offer.pk }}">Retour à Mes offres</a></p>
+</div>
+{% endblock %}

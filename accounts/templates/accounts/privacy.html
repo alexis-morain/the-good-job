@@ -44,6 +44,11 @@
         tant que votre compte existe, ou jusqu’à ce que vous le supprimiez dans «&nbsp;Mes données&nbsp;».</dd>
     </div>
     <div class="my-data__row">
+      <dt>Parcours</dt>
+      <dd>Si vous le remplissez, avec votre accord : vos coordonnées pour le CV, vos expériences, réalisations,
+        compétences, formations et langues. Gardé jusqu’à ce que vous le supprimiez, ou votre compte.</dd>
+    </div>
+    <div class="my-data__row">
       <dt>Synthèses</dt>
       <dd>La synthèse de vos critères et ce que le tri a appris de vos choix, rédigées par une IA.
         Gardées tant que votre compte existe.</dd>
@@ -116,8 +121,8 @@
   <p>Le site tourne sur un serveur personnel en France. Il passe par Cloudflare pour être joignable. Les
     sauvegardes de la base sont envoyées à Cloudflare R2, dans l’Union européenne.</p>
   <p>OpenRouter (États-Unis) est notre sous-traitant pour les appels à l’IA. Les appels faits pour vous passent
-    par votre compte OpenRouter, sur votre clé : lecture de votre CV, synthèse, notes. Ils lui transmettent vos
-    réponses, le résumé de votre CV et les offres, qu’il fait lire par Claude. Le résumé de chaque offre, commun à
+    par votre compte OpenRouter, sur votre clé : lecture de votre CV, synthèse, notes, CV et lettre pour une offre. Ils lui transmettent vos
+    réponses, le résumé de votre CV, votre parcours sans vos coordonnées et les offres, qu’il fait lire par Claude. Le résumé de chaque offre, commun à
     tous, est lu sur le compte du service, sans rien de personnel.</p>
   <p>Anthropic (États-Unis), qui fait tourner Claude, reçoit donc ces textes par OpenRouter. OpenRouter et Anthropic
     gardent ce qu’ils reçoivent selon leurs propres règles, que le site ne contrôle pas.</p>
@@ -151,13 +156,27 @@
   <p>Si vous êtes l’une de ces personnes, vous pouvez vous opposer à ce traitement, demander l’accès à vos données
     ou leur effacement, en écrivant à <a href="mailto:{{ legal_email }}">{{ legal_email }}</a>.</p>
 
+  <h2 id="parcours">Votre parcours, le CV et la lettre pour une offre</h2>
+  <p>«&nbsp;Mon parcours&nbsp;» n’est gardé qu’avec votre consentement, que vous donnez en cochant une case avant
+    de le remplir. Il sert à une seule chose : préparer, à votre demande, un «&nbsp;CV pour cette offre&nbsp;» et une
+    «&nbsp;Lettre pour cette offre&nbsp;» sur une offre à laquelle vous avez dit oui. Le tri des offres ne le lit
+    pas.</p>
+  <p>Si vous partez de votre CV, le fichier est lu en mémoire une fois, puis oublié ; seules les listes que vous
+    relisez sont gardées. Pour un CV ou une lettre, l’IA reçoit, sur votre clé OpenRouter, le titre, l’employeur,
+    le lieu, le contrat et le résumé de l’offre (jamais son texte complet) et votre parcours sans vos coordonnées.
+    Vos coordonnées sont posées par le site dans le PDF. Le CV, la lettre et leurs PDF ne sont jamais gardés : ils sont
+    faits à la demande et montrés une fois.</p>
+  <p>Vous retirez votre consentement avec «&nbsp;Supprimer mon parcours&nbsp;», sur la page du parcours : il est
+    effacé aussitôt. «&nbsp;Télécharger mon parcours&nbsp;» vous en donne une copie.</p>
+
   <h2>Vos droits</h2>
   <ul>
     <li>Accès : «&nbsp;Mes données&nbsp;» montre ce que le site garde sur vous.</li>
-    <li>Rectification : vous modifiez vos réponses dans «&nbsp;Ma recherche&nbsp;».</li>
+    <li>Rectification : vous modifiez vos réponses dans «&nbsp;Ma recherche&nbsp;», votre parcours dans
+      «&nbsp;Mon parcours&nbsp;».</li>
     <li>Effacement : «&nbsp;Supprimer mon compte&nbsp;», dans «&nbsp;Mes données&nbsp;». C’est immédiat et
       définitif : le compte, ses réponses, son résumé de CV, ses avis, son suivi des candidatures, ses notes,
-      ses envois, ses clés, les personnes trouvées pour ses candidatures, ses sessions et ses codes de connexion sont
+      ses envois, ses clés, son parcours, les personnes trouvées pour ses candidatures, ses sessions et ses codes de connexion sont
       effacés. Seuls les codes demandés depuis moins de {{ kept_hours }} heures
       restent, sans adresse ni empreinte, pour le plafond d’envoi du site. Les sauvegardes, Resend, OpenRouter et Anthropic
       gardent ce qu’ils ont déjà reçu, comme indiqué plus haut.</li>
