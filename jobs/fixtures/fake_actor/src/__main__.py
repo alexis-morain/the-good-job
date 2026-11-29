@@ -17,6 +17,8 @@ storage = Path(os.environ["APIFY_LOCAL_STORAGE_DIR"])
 default_store = storage / "key_value_stores" / "default"
 actor_input = json.loads((default_store / "INPUT.json").read_text())
 (storage / "fake-input.json").write_text(json.dumps(actor_input))
+with open(storage / "fake-inputs.jsonl", "a") as history:  # every run of the test, the first one first
+    history.write(json.dumps(actor_input) + "\n")
 (storage / "fake-env.json").write_text(json.dumps(dict(os.environ)))
 print("fake actor: started")
 print("fake actor: a warning", file=sys.stderr)

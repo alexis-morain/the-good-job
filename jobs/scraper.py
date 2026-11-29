@@ -52,10 +52,11 @@ class Run(NamedTuple):
 
 
 def build_input(sources, posted_within_days=None, max_results=None, mode="new-only", wttj_professions=None,
-                countries=("FR",), languages=("fr",)):
+                countries=("FR",), languages=("fr",), title_keywords=None):
     """The actor's input for these source keys. Night runs keep the defaults; the measurement run of 4.7 passes
     posted_within_days, max_results and mode="all". wttj_professions, countries and languages: those of the
-    targeted WTTJ run (plan of 06/11); every other run stays on France, in French.
+    targeted WTTJ run (plan of 06/11); every other run stays on France, in French. title_keywords: the words of the
+    targeted pass (plan of 29/11), the actor keeps the jobs whose title holds one of them.
 
     No contractTypes: the actor would then drop offers without a contract type or with AUTRE, which must pass
     (plan of step 4, decision 13). The import of 4.4 drops VIE and VIA itself.
@@ -84,6 +85,8 @@ def build_input(sources, posted_within_days=None, max_results=None, mode="new-on
         actor_input["postedWithinDays"] = posted_within_days
     if wttj_professions:
         actor_input["wttjProfessions"] = list(wttj_professions)
+    if title_keywords:
+        actor_input["titleKeywords"] = list(title_keywords)
     return actor_input
 
 

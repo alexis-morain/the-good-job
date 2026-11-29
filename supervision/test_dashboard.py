@@ -240,6 +240,19 @@ class SourceAndRunTests(DashboardBase):
         self.assertEqual(failed["duration"], timedelta(seconds=60))
         self.assertNotIn("boom", repr(runs))
 
+    def test_collection_figures_peak_memory_and_sources_at_their_cap(self):
+        self.make_run(dt.date(2026, 10, 21), steps=[
+            {"name": "collecte", "status": "ok", "seconds": 5, "error": "", "output": "texte libre", "peak_mb": 1800,
+             "sources": {"hellowork": {"cap_reached": True}, "codeur": {"cap_reached": False}}},
+            {"name": "collecte_ciblee", "status": "ok", "seconds": 5, "error": "", "output": "x", "peak_mb": 2400,
+             "sources": {"eures": {"cap_reached": True}, "<b>x</b>": {"cap_reached": True}}},
+            {"name": "notation", "status": "ok", "seconds": 5, "error": ""}])
+        self.make_run(dt.date(2026, 10, 22))
+        old, recent = self.build()["runs"][1], self.build()["runs"][0]
+        self.assertEqual((old["peak_mb"], old["capped"]), (2400, ["eures", "hellowork"]))
+        self.assertEqual((recent["peak_mb"], recent["capped"]), (None, []))
+        self.assertNotIn("texte libre", repr(self.build()["runs"]))
+
     def test_a_run_still_going_has_no_duration(self):
         run = self.make_run(dt.date(2026, 10, 21), status="running")
         TaskRun.objects.filter(pk=run.pk).update(finished_at=None)

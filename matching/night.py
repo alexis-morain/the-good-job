@@ -26,7 +26,7 @@ from jobs import rome_titles, summaries
 from matching import scoring
 from matching.batch import batches
 from matching.models import ScoringRun
-from matching.selection import (BROKEN_CRITERIA, NIGHT_PER_PERSON, NIGHT_WINDOW, active_profiles, candidates,
+from matching.selection import (BROKEN_CRITERIA, NIGHT_PER_PERSON, active_profiles, candidates, night_window,
                                 offers_to_summarize)
 from onboarding.criteria import format_number
 
@@ -284,9 +284,10 @@ def _people_phase(now, email, profiles, dry_run, sleep, night_report):
         profiles = profiles.filter(user__email__iexact=email)
     budget = night_report.budget = _site_budget(now)
     selected = []
+    window = night_window(now)
     for profile in profiles:
         try:
-            offers = candidates(profile, now, NIGHT_WINDOW, NIGHT_PER_PERSON)
+            offers = candidates(profile, now, window, NIGHT_PER_PERSON)
         except BROKEN_CRITERIA as error:
             night_report.skipped.append(Skipped(profile.user_id, CRITERIA))
             logger.error("notation: account %s skipped, its criteria do not read (%s)", profile.user_id,

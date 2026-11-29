@@ -10,7 +10,7 @@ from accounts.models import User
 from accounts.testing import make_finished_profile, make_profile
 from config.backups import BACKUP_DAYS
 from config.testing import PLAIN_STATIC, assert_french_copy, assert_unique_ids, visible_text
-from jobs.models import FULL_TEXT_DAYS, OFFER_DAYS
+from jobs.models import FULL_TEXT_DAYS, OFFER_DAYS, UNMATCHED_DAYS
 
 PRIVACY = "/confidentialite/"
 LEGAL = "/mentions-legales/"
@@ -35,13 +35,18 @@ class PrivacyPageTests(TestCase):
 
     def test_durations_are_the_ones_the_code_applies(self):
         page = text(self.client.get(PRIVACY))
-        for wanted in (f"{FULL_TEXT_DAYS} jours", f"{OFFER_DAYS} jours",
+        for wanted in (f"{FULL_TEXT_DAYS} jours", f"{OFFER_DAYS} jours", f"effacée au bout de {UNMATCHED_DAYS} jours",
                        f"{purge_login_codes.KEEP.days} jours",
                        f"{settings.SESSION_COOKIE_AGE // 86400} jours",
                        f"{int(deletion.CODE_KEEP.total_seconds() // 3600)} heures", f"{BACKUP_DAYS} jours",
                        f"{journal.KEEP.days} jours"):
             with self.subTest(wanted=wanted):
                 self.assertIn(wanted, page)
+
+    def test_the_offers_kept_for_a_feedback_or_a_followed_application_are_said(self):
+        page = text(self.client.get(PRIVACY))
+        self.assertIn("si vous la suivez dans", page)
+        self.assertIn("quel que soit son statut", page)
 
     def test_connected_assistants_say_what_leaves_and_for_how_long(self):
         from assistant import oauth

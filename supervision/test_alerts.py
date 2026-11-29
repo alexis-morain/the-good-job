@@ -125,6 +125,47 @@ class FailedStepTests(AlertCase):
         self.assertEqual(len(self.sent()), 1)
 
 
+class CollectionTimeTests(AlertCase):
+    """A collection that did not get its time, or that the clock stopped, is an alert of its own (review of lot A)."""
+
+    def time_skip(self, name="collecte_ciblee"):
+        return {**step(name, "skipped"), "cause": "time", "output": "ignorée : moins de 5 minutes avant l’heure limite"}
+
+    def reasons(self, steps, outputs=None):
+        return {p["reason"]: p for p in alerts.problems_for(make_run(steps=steps), outputs or {})}
+
+    def test_a_collection_skipped_for_want_of_time_alerts(self):
+        problems = self.reasons([self.time_skip(), step("notation")])
+        self.assertEqual(list(problems), ["no_time:collecte_ciblee"])
+        self.assertIn("faute de temps", problems["no_time:collecte_ciblee"]["label"])
+        self.assertIn("collecte_ciblee", problems["no_time:collecte_ciblee"]["label"])
+
+    def test_a_collection_skipped_on_a_day_off_does_not(self):
+        self.assertEqual(self.reasons([step("collecte", "skipped"), step("collecte_wttj", "skipped")]), {})
+
+    def test_a_collection_that_timed_out_alerts_in_its_own_words(self):
+        error = "CommandError: Collecte incomplète : l’actor a fini en TIMED-OUT"
+        problems = self.reasons([step("collecte", "failed", error)], {"collecte": "rapport\n"})
+        self.assertEqual(list(problems), ["timeout:collecte"])
+        self.assertIn("délai", problems["timeout:collecte"]["label"])
+        self.assertIn("TIMED-OUT", problems["timeout:collecte"]["detail"])
+        self.assertIn("rapport", problems["timeout:collecte"]["output"])
+
+    def test_another_failure_of_a_collection_keeps_the_generic_alert(self):
+        problems = self.reasons([step("collecte", "failed", "CommandError: l’actor a fini en FAILED")])
+        self.assertEqual(list(problems), ["step:collecte"])
+
+    def test_a_timeout_in_another_step_is_not_a_collection_timeout(self):
+        problems = self.reasons([step("notation", "failed", "CommandError: TIMED-OUT")])
+        self.assertEqual(list(problems), ["step:notation"])
+
+    def test_the_mail_goes_out_by_the_usual_channel(self):
+        run = make_run(steps=[self.time_skip("collecte_wttj")])
+        alerts.notify(run, {})
+        self.assertEqual(len(self.sent()), 1)
+        self.assertIn("faute de temps", self.sent()[0].body)
+
+
 class SourceAndOfferTests(AlertCase):
     def setUp(self):
         self.started = timezone.now() - timedelta(minutes=30)
@@ -148,6 +189,23 @@ class SourceAndOfferTests(AlertCase):
         self.assertIn("essai-a", body)
         self.assertNotIn("essai-b", body)
         self.assertIn("2 sources", body)
+
+    def test_a_source_silent_for_thirty_nights_gets_its_own_soft_alert_once(self):
+        quiet = {"state": Source.State.ACTIVE, "empty_runs": 0}
+        self.source("essai-a", name="Livres Hebdo", silent_runs=30, **quiet)
+        self.source("essai-b", silent_runs=31, **quiet)  # told yesterday
+        self.source("essai-c", silent_runs=29, **quiet)  # not yet
+        self.source("essai-d", silent_runs=30, last_run_at=self.started - timedelta(days=1), **quiet)  # not run tonight
+        make_offer(make_source(name="autre"), collected_at=timezone.now())
+        alerts.notify(self.night_run(), {})
+        self.assertEqual(len(self.sent()), 1)
+        body = self.sent()[0].body
+        self.assertIn("Livres Hebdo", body)
+        self.assertIn("essai-a", body)
+        for other in ("essai-b", "essai-c", "essai-d"):
+            self.assertNotIn(other, body)
+        self.assertNotIn("échec", body.lower())  # the source did not fail: the mail says it is silent
+        self.assertIn("vides depuis 30 nuits", body)
 
     def test_a_source_already_failing_yesterday_does_not_mail(self):
         self.source("essai-a", empty_runs=3, last_run_at=timezone.now())

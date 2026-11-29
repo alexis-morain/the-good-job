@@ -8,9 +8,11 @@ is neither changed nor created again.
 import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
+from functools import cache
 from datetime import datetime, timedelta, timezone as dt_timezone
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from itertools import islice
+from types import SimpleNamespace
 from typing import NamedTuple
 
 from django.core.exceptions import ValidationError
@@ -23,8 +25,8 @@ from jobs.actor_sources import ATS_PLATFORMS
 from jobs.actor_stats import RUN_STATS_COUNTS
 from jobs.domains import offer_domains
 from jobs.models import JobOffer, Source
-from jobs.text import fold_title
-from onboarding import criteria, rome
+from jobs.text import fold, fold_title, strip_marks
+from onboarding import criteria, preferences, rome
 from onboarding.criteria import format_number
 from onboarding.rome import DOMAINS
 from supervision.redaction import redact_text
@@ -199,6 +201,60 @@ def wttj_professions(profiles):
             pass
     return list(dict.fromkeys(p for code, professions in WTTJ_PROFESSIONS.items() if code in domains
                               for p in professions))
+
+
+TARGETED_MAX_WORDS = 60  # title keywords of the targeted pass (plan of 29/11, decision 2)
+RELATED_MAX_LETTERS = 40  # a longer label of the same ROME code (« Agent comptable d’établissement public… ») never fits a title
+
+
+@cache
+def _labels_by_code():
+    by_code = defaultdict(list)
+    for label, code in rome_titles.labels().items():
+        by_code[code].append(label)
+    return by_code
+
+
+def title_keywords(profiles, limit=TARGETED_MAX_WORDS):
+    """The title keywords of the targeted pass (plan of 29/11, decisions 1 and 2): the jobs typed by `profiles` and
+    the keywords they require come first, then the labels of the ROME code of each typed job (the other names of
+    the same job), the most common among the profiles first, the shortest then the alphabetical order at equal
+    count. Written as typed (the actor folds accents and case itself), once per folded spelling, and without a
+    phrase that holds a word already kept as whole words (« Comptable général » after « Comptable »: a title that
+    holds the first holds the second): `limit` at most. A feminine spelling is another title and stays. Criteria
+    that do not read give no keyword, the typed jobs of that profile still count."""
+    typed, related, texts = Counter(), Counter(), {}
+
+    def note(counter, own, text):
+        text = " ".join(strip_marks(text).split())
+        key = fold(text)
+        if key and key not in own:
+            own.add(key)
+            texts.setdefault(key, text)
+            counter[key] += 1
+
+    for profile in profiles:
+        own_typed, own_related = set(), set()
+        jobs = [job for job in preferences.postes(profile.weighted_preferences) if isinstance(job, str)]
+        try:
+            include = (criteria.normalize(profile.hard_criteria).get("keywords") or {"include": []})["include"]
+        except (ValueError, KeyError, TypeError, AttributeError):
+            include = []
+        for text in [*jobs, *include]:
+            if isinstance(text, str):
+                note(typed, own_typed, text)
+        for code in dict.fromkeys(rome_titles.code_for_appellation(job) for job in jobs):
+            for label in _labels_by_code().get(code, []) if code else []:
+                if len(label) <= RELATED_MAX_LETTERS:
+                    note(related, own_related, label)
+    ordered = sorted(typed, key=lambda key: -typed[key])  # stable: the order of the profiles at equal count
+    ordered += sorted((key for key in related if key not in typed),
+                      key=lambda key: (-related[key], len(texts[key]), texts[key]))
+    kept = []
+    for key in ordered:
+        if len(kept) < limit and not any(f" {other} " in f" {key} " for other in kept):
+            kept.append(key)
+    return [texts[key] for key in kept]
 
 
 def wttj_countries_and_languages(profiles):
@@ -506,12 +562,23 @@ class ActorLine(NamedTuple):
     already_seen: int = 0
     invalid: int = 0
     timed_out: bool = False  # stopped by its time budget, not an empty night for that
+    seconds: float | None = None  # how long the source ran, None when the actor did not say
+
+    @property
+    def seen_nothing(self):
+        return not any(getattr(self, name) for name in RUN_STATS_COUNTS)
 
     @property
     def empty(self):
-        """A night that tells of a broken source: failed, or nothing seen at all. A quiet source sees offers it
-        already knows (new-only mode) and is not empty."""
-        return self.failed is not None or not any(getattr(self, name) for name in RUN_STATS_COUNTS)
+        """A night that tells of a broken source: it failed, or its time budget ran out with nothing to show. A source
+        that answered with nothing (an empty board, livreshebdo's) is `silent`, not broken; a quiet one sees offers it
+        already knows (new-only mode) and is neither."""
+        return self.failed is not None or (self.timed_out and self.seen_nothing)
+
+    @property
+    def silent(self):
+        """The source answered, and had nothing at all: no offer, none already seen, not a failure."""
+        return self.failed is None and not self.timed_out and self.seen_nothing
 
 
 MAX_REASON = 200
@@ -523,12 +590,47 @@ def actor_lines(source_keys, stats):
     if stats is None:
         return {}
     lines = {key: ActorLine(failed=values["failed"],
-                            **{name: values[name] for name in (*RUN_STATS_COUNTS, "timed_out")})
+                            **{name: values[name] for name in (*RUN_STATS_COUNTS, "timed_out", "seconds")})
              for key, values in stats["sources"].items()}
     # Masked before the cut: a cut in the middle of a credential would leave half of it readable (S18).
     return {key: line if line.failed is None
             else line._replace(failed=_text(redact_text(_text(line.failed)), MAX_REASON) or "?")
             for key, line in lines.items() if key in source_keys}
+
+
+SILENT_ALERT_RUNS = 30  # nights in a row without anything at all before the soft alert (supervision/alerts.py)
+
+
+# What a night tells of a source, the worst of its passes (the six big sources are read twice a night).
+OK, BROKEN, SILENT = "ok", "broken", "silent"
+SAME_NIGHT = timedelta(hours=12)  # passes this close count as one night
+
+
+def outcome_of(line, stats):
+    """OK, BROKEN or SILENT for the line of a source in one pass; None when the pass tells nothing of it (no record
+    at all). A record that exists with no line for a source asked for: the actor did not report it, as it would a
+    source that ran."""
+    if line is None:
+        return BROKEN if stats is not None else None
+    if line.empty:
+        return BROKEN
+    return SILENT if line.silent else OK
+
+
+def merge_outcomes(first, second):
+    """One night from two passes: broken if either was, silent only if both were, else sound; a pass that told
+    nothing counts for nothing."""
+    if first is None or second is None:
+        return first or second
+    if BROKEN in (first, second):
+        return BROKEN
+    return SILENT if first == second == SILENT else OK
+
+
+def next_silent_runs(count, outcome):
+    """silent_runs after a night: one more when the source answered with nothing, back to 0 when it had offers (new
+    or already seen), unchanged when the night tells nothing of it or it was broken (next_state counts that)."""
+    return count + 1 if outcome == SILENT else 0 if outcome == OK else count
 
 
 def next_state(source, empty):
@@ -542,27 +644,50 @@ def next_state(source, empty):
     return empty_runs, Source.State.FAILING if empty_runs >= 2 else source.state
 
 
+def _night_start(source, now):
+    """The counters of `source` as they were before tonight's first pass, and that pass's outcome, when `source`
+    was already tracked in the last SAME_NIGHT; else its current counters and no outcome."""
+    snapshot = source.night_snapshot if isinstance(source.night_snapshot, dict) else {}
+    try:
+        at = datetime.fromisoformat(snapshot["at"])
+        if timedelta(0) <= now - at < SAME_NIGHT:
+            return (SimpleNamespace(empty_runs=snapshot["empty_runs"], silent_runs=snapshot["silent_runs"],
+                                    state=snapshot["state"]), snapshot.get("outcome"), snapshot["at"])
+    except (KeyError, ValueError, TypeError):
+        pass
+    return source, None, now.isoformat()
+
+
 def track_sources(requested, run, result, now, stats=None):
     """Record the night of each source asked to the actor, from its line of the actor (actor_lines); the sources
     that turn failing are returned (in a dry run, the ones that would, nothing written). Nothing is recorded
     unless the run SUCCEEDED and its dataset was read whole. A source disabled in the admin during the run is left
-    alone."""
+    alone. A source read twice in a night (the broad pass and the targeted one) counts once: the counters are
+    worked out again from their value before the night with the worst of the passes (merge_outcomes), kept in
+    Source.night_snapshot."""
     if not requested or run is None or run.status != "SUCCEEDED" or result.read_error:
         return []
     lines = actor_lines({source.actor_source for source in requested}, stats)
     failing = []
     for source in requested:
         if not result.dry_run:
-            source.refresh_from_db(fields=["state", "empty_runs"])
+            source.refresh_from_db(fields=["state", "empty_runs", "silent_runs", "night_snapshot"])
         if source.state == Source.State.DISABLED:
             continue
-        line = lines.get(source.actor_source)
-        empty_runs, state = next_state(source, line.empty if line else None)
+        before, first, began = _night_start(source, now)
+        outcome = merge_outcomes(first, outcome_of(lines.get(source.actor_source), stats))
+        empty_runs, state = next_state(before, None if outcome is None else outcome == BROKEN)
         if state == Source.State.FAILING and source.state != Source.State.FAILING:
             failing.append(source)
         if not result.dry_run:
+            if outcome is not None and first is None:
+                source.night_snapshot = {"at": began, "empty_runs": source.empty_runs,
+                                         "silent_runs": source.silent_runs, "state": source.state}
+            if outcome is not None:
+                source.night_snapshot = {**source.night_snapshot, "outcome": outcome}
+            source.silent_runs = next_silent_runs(before.silent_runs, outcome)
             source.empty_runs, source.state, source.last_run_at = empty_runs, state, now
-            source.save(update_fields=["empty_runs", "state", "last_run_at"])
+            source.save(update_fields=["empty_runs", "silent_runs", "state", "last_run_at", "night_snapshot"])
     return failing
 
 
@@ -639,6 +764,8 @@ def _actor(line):
              _count(line.invalid, "invalide")]
     if line.timed_out:
         parts.append(TIMED_OUT)
+    if line.seconds is not None:
+        parts.append(_duration(line.seconds))
     return ", ".join(parts)
 
 
@@ -656,6 +783,20 @@ def _offers(stats):
     text = (f"{_count(stats.read, 'lue')}, {_count(stats.new, 'nouvelle')}, {_count(stats.known, 'déjà connue')}, "
             f"{_count(rejected, 'écartée')}")
     return text + (f" ({_reasons(stats.rejected)})" if rejected else "")
+
+
+def pass_metrics(run, report, actor_input):
+    """What one actor run tells of itself, for the TaskRun of the night (plan of 29/11, section 3, step 1): its peak
+    memory and duration, and by source the duration, offers pushed, already seen, filtered, and whether the pushed
+    ones reached the cap of the run (the actor stops a source there: what follows is lost)."""
+    cap = actor_input.get("maxResultsPerSource") or 0
+    sources = {}
+    for key in report.requested:
+        line = report.actor_lines.get(key)
+        if line is not None:
+            sources[key] = {"seconds": line.seconds, "pushed": line.pushed, "already_seen": line.already_seen,
+                            "filtered": line.filtered, "cap_reached": bool(cap) and line.pushed >= cap}
+    return {"status": run.status, "seconds": round(run.duration_s, 1), "peak_mb": run.peak_mb, "sources": sources}
 
 
 def format_report(report):

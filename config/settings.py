@@ -178,6 +178,14 @@ LBA_API_TOKEN = env("LBA_API_TOKEN", "")
 SCRAPER_PROXY_REQUIRED = env_bool("SCRAPER_PROXY_REQUIRED")
 # 500 is reached in 7 days by ten sources of sixteen (measurement run of 13/10, spec 4.7).
 SCRAPER_MAX_RESULTS_PER_SOURCE = env_int("SCRAPER_MAX_RESULTS_PER_SOURCE", 1000)
+# Plan of 29/11 (hybrid collection). The actor has one cap for all its sources: the broad pass runs the six big
+# general sources (jobs.actor_sources.TARGETED_SOURCES) in a run of their own under this lower cap, the targeted pass
+# (`collecte_ciblee`) reads them again by title keywords under the high one. Equal to the cap above: a single run.
+SCRAPER_BROAD_MAX_RESULTS_TARGETED_SOURCES = env_int("SCRAPER_BROAD_MAX_RESULTS_TARGETED_SOURCES", 300)
+SCRAPER_TARGETED_MAX_RESULTS = env_int("SCRAPER_TARGETED_MAX_RESULTS", 5000)
+# Its own timeout for the targeted pass (the general one is SCRAPER_TIMEOUT_S); the night also gives every collection
+# a deadline that leaves time to the scoring (supervision/slots.py).
+SCRAPER_TARGETED_TIMEOUT_S = env_int("SCRAPER_TARGETED_TIMEOUT_S", 1800)
 # 15 cut ProfilCulture, HelloWork and Taleez on 18/10; the sources run side by side, under SCRAPER_TIMEOUT_S.
 SCRAPER_MAX_MINUTES_PER_SOURCE = env_int("SCRAPER_MAX_MINUTES_PER_SOURCE", 30)
 

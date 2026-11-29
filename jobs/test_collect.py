@@ -15,6 +15,7 @@ from jobs.test_scraper import run_stats_record, stats_line
 from jobs.actor_sources import ACTOR_SOURCES
 from jobs.models import JobOffer, Source
 from jobs.testing import make_offer
+from jobs.text import fold
 
 FIXTURE = Path(__file__).parent / "fixtures" / "actor" / "dataset-sample.json"
 NOW = datetime(2026, 10, 13, 22, 0, tzinfo=dt_timezone.utc)
@@ -446,12 +447,19 @@ class RunStatsLinesTests(SimpleTestCase):
         self.assertEqual((lines["wttj"].pushed, lines["wttj"].cross_dupes, lines["wttj"].already_seen,
                           lines["wttj"].invalid, lines["wttj"].empty), (3, 2, 12, 0, False))
         self.assertEqual((lines["eures"].failed, lines["eures"].empty), ("HTTP 503", True))  # failed despite 4 pushed
-        self.assertTrue(lines["meteojob"].empty)
+        # It answered and had nothing: not broken (livreshebdo, 12 nights « failing » with an empty board), but silent.
+        self.assertEqual((lines["meteojob"].empty, lines["meteojob"].silent), (False, True))
         self.assertFalse(lines["taleez"].empty)
+        self.assertFalse(lines["taleez"].silent)
         self.assertFalse(lines["codeur"].empty)  # invalid offers are offers seen
+        self.assertFalse(lines["codeur"].silent)
         self.assertEqual((lines["profilculture"].timed_out, lines["profilculture"].empty), (True, False))
-        self.assertEqual((lines["collective"].timed_out, lines["collective"].empty), (True, True))
-        self.assertEqual((lines["hellowork"].failed, lines["hellowork"].empty), ("?", True))
+        # Stopped by its budget with nothing to show: broken, and not merely silent.
+        self.assertEqual((lines["collective"].timed_out, lines["collective"].empty, lines["collective"].silent),
+                         (True, True, False))
+        self.assertEqual((lines["hellowork"].failed, lines["hellowork"].empty, lines["hellowork"].silent),
+                         ("?", True, False))
+        self.assertFalse(lines["eures"].silent)
 
     def test_failure_reason_is_cleaned_and_cut(self):
         # Words, not one long run: 43 url-safe characters in a row are masked as a token (S18).
@@ -472,9 +480,19 @@ class SourceTrackingTests(TestCase):
         self.sources = collect.actor_sources()
         self.requested = collect.requested_sources(self.sources)
 
-    def night(self, status="SUCCEEDED", stats=RECORD, dry_run=False, read_error=""):
+    def sound_record(self):
+        """RECORD, and a sound line for every other source asked for: one without a line counts as broken."""
+        lines = {key: stats_line(pushed=1) for key in (s.actor_source for s in self.requested)
+                 if key not in RECORD["sources"]}
+        return {**RECORD, "sources": {**RECORD["sources"], **lines}}
+
+    def night(self, status="SUCCEEDED", stats=RECORD, dry_run=False, read_error="", now=None):
+        """One night, the next day after the previous call unless `now` says otherwise (passes of one night: see
+        `passes`)."""
+        self.nights = getattr(self, "nights", -1) + 1
+        now = NOW + timedelta(days=self.nights) if now is None else now
         result = collect.ImportResult(dry_run=dry_run, read_error=read_error)
-        return collect.track_sources(self.requested, run(status), result, NOW, stats=stats)
+        return collect.track_sources(self.requested, run(status), result, now, stats=stats)
 
     def test_without_record_the_counters_stay(self):
         Source.objects.filter(actor_source="eures").update(empty_runs=1)
@@ -488,6 +506,71 @@ class SourceTrackingTests(TestCase):
         self.night(stats=run_stats_record(profilculture=stats_line(timed_out=True)))
         self.assertEqual(self.state("profilculture"), (0, "active"))
 
+    # A source of the six big ones is read twice a night (broad pass, then targeted pass): the night counts once.
+    def passes(self, *outcomes, hours=1, key="eures"):
+        """Track `key` once per outcome (ok, broken, silent, or None for a pass whose record is missing), `hours`
+        apart, in the same night; the state after the last."""
+        self.requested = [Source.objects.get(actor_source=key)]
+        lines = {"ok": stats_line(pushed=2), "broken": stats_line(**ZERO, failed="HTTP 503"),
+                 "silent": stats_line(**ZERO)}
+        for number, outcome in enumerate(outcomes):
+            stats = None if outcome is None else run_stats_record(**{key: lines[outcome]})
+            self.night(stats=stats, now=NOW + timedelta(hours=hours * number))
+        source = Source.objects.get(actor_source=key)
+        return source.empty_runs, source.silent_runs, source.state
+
+    def test_a_night_counts_once_when_both_passes_are_broken(self):
+        self.assertEqual(self.passes("broken", "broken"), (1, 0, "active"))
+
+    def test_one_broken_pass_breaks_the_night_whatever_the_order(self):
+        self.assertEqual(self.passes("broken", "ok"), (1, 0, "active"))
+        Source.objects.update(empty_runs=0, state="active", night_snapshot={})
+        self.assertEqual(self.passes("ok", "broken"), (1, 0, "active"))
+
+    def test_a_broken_second_pass_does_not_flip_the_counter_back_and_forth(self):
+        # Before: broken then ok gave 1 then 0; the night never reached « failing ».
+        self.assertEqual(self.passes("broken", "ok", "broken", "ok"), (1, 0, "active"))
+
+    def test_two_nights_of_one_broken_pass_fail_the_source(self):
+        self.passes("broken", "ok")
+        second_night = NOW + timedelta(days=1)
+        source = Source.objects.get(actor_source="eures")
+        self.requested = [source]
+        self.night(stats=run_stats_record(eures=stats_line(**ZERO, failed="HTTP 503")), now=second_night)
+        self.night(stats=run_stats_record(eures=stats_line(pushed=2)), now=second_night + timedelta(hours=1))
+        source.refresh_from_db()
+        self.assertEqual((source.empty_runs, source.state), (2, "failing"))
+
+    def test_silent_only_when_both_passes_were(self):
+        self.assertEqual(self.passes("silent", "silent"), (0, 1, "active"))
+        Source.objects.update(silent_runs=0, night_snapshot={})
+        self.assertEqual(self.passes("silent", "ok"), (0, 0, "active"))
+        Source.objects.update(silent_runs=0, night_snapshot={})
+        self.assertEqual(self.passes("ok", "silent"), (0, 0, "active"))
+
+    def test_broken_beats_silent(self):
+        self.assertEqual(self.passes("silent", "broken"), (1, 0, "active"))
+
+    def test_a_pass_without_record_changes_nothing(self):
+        self.assertEqual(self.passes("ok", None), (0, 0, "active"))
+        Source.objects.update(night_snapshot={})
+        self.assertEqual(self.passes("broken", None), (1, 0, "active"))
+
+    def test_a_pass_without_record_then_a_known_one_counts_the_known_one(self):
+        self.assertEqual(self.passes(None, "broken"), (1, 0, "active"))
+
+    def test_a_sound_second_pass_brings_failing_back_only_if_the_night_was_sound(self):
+        Source.objects.filter(actor_source="eures").update(empty_runs=3, state="failing")
+        self.assertEqual(self.passes("ok", "ok"), (0, 0, "active"))
+
+    def test_after_twelve_hours_it_is_another_night(self):
+        self.assertEqual(self.passes("broken", "broken", hours=13), (2, 0, "failing"))
+
+    def test_a_dry_run_leaves_the_snapshot_alone(self):
+        self.requested = [Source.objects.get(actor_source="eures")]
+        self.night(stats=run_stats_record(eures=stats_line(pushed=2)), dry_run=True)
+        self.assertEqual(Source.objects.get(actor_source="eures").night_snapshot, {})
+
     def state(self, key):
         source = Source.objects.get(actor_source=key)
         return source.empty_runs, source.state
@@ -497,13 +580,44 @@ class SourceTrackingTests(TestCase):
         keys = [source.actor_source for source in collect.requested_sources(collect.actor_sources())]
         self.assertEqual(keys, sorted(key for key in self.sources if key != "wttj"))
 
-    def test_broken_or_blind_source_fails_on_the_second_night(self):
-        self.assertEqual(self.night(), [])
-        self.assertEqual((self.state("eures"), self.state("meteojob")), ((1, "active"), (1, "active")))
-        failing = self.night()
-        self.assertEqual(sorted(source.actor_source for source in failing), ["eures", "meteojob"])
-        self.assertEqual((self.state("eures"), self.state("meteojob")), ((2, "failing"), (2, "failing")))
+    def test_broken_source_fails_on_the_second_night(self):
+        self.assertEqual(self.night(stats=self.sound_record()), [])
+        self.assertEqual(self.state("eures"), (1, "active"))
+        failing = self.night(stats=self.sound_record())
+        self.assertEqual([source.actor_source for source in failing], ["eures"])
+        self.assertEqual(self.state("eures"), (2, "failing"))
         self.assertTrue(Source.objects.get(actor_source="eures").last_run_at)
+
+    def test_a_source_that_answered_with_nothing_never_fails_it_goes_silent(self):
+        for night in range(1, 4):
+            self.night(stats=self.sound_record())
+            self.assertEqual(self.state("meteojob"), (0, "active"))
+            self.assertEqual(self.silent("meteojob"), night)
+        self.assertEqual(self.silent("wttj"), 0)  # sound
+        self.assertEqual(self.silent("eures"), 0)  # broken is not silent
+
+    def test_a_night_with_offers_or_with_offers_seen_ends_the_silence(self):
+        Source.objects.filter(actor_source__in=["meteojob", "taleez"]).update(silent_runs=7)
+        self.night(stats=run_stats_record(meteojob=stats_line(**{**ZERO, "pushed": 1}),
+                                          taleez=stats_line(**{**ZERO, "already_seen": 4})))
+        self.assertEqual((self.silent("meteojob"), self.silent("taleez")), (0, 0))
+
+    def test_a_broken_night_leaves_the_silence_as_it_was(self):
+        Source.objects.filter(actor_source="eures").update(silent_runs=7)
+        self.night()
+        self.assertEqual(self.silent("eures"), 7)
+
+    def test_a_dry_run_counts_no_silence(self):
+        self.night(dry_run=True)
+        self.assertEqual(self.silent("meteojob"), 0)
+
+    def test_without_record_the_silence_stays(self):
+        Source.objects.filter(actor_source="meteojob").update(silent_runs=4)
+        self.night(stats=None)
+        self.assertEqual(self.silent("meteojob"), 4)
+
+    def silent(self, key):
+        return Source.objects.get(actor_source=key).silent_runs
 
     def test_quiet_source_is_healthy_and_failing_comes_back(self):
         Source.objects.filter(actor_source="taleez").update(empty_runs=5, state=Source.State.FAILING)
@@ -511,10 +625,12 @@ class SourceTrackingTests(TestCase):
         self.night()
         self.assertEqual((self.state("taleez"), self.state("wttj")), ((0, "active"), (0, "active")))
 
-    def test_source_missing_from_the_record_is_unchanged(self):
-        Source.objects.filter(actor_source="hellowork").update(empty_runs=1)
+    def test_source_missing_from_a_record_that_exists_counts_as_broken(self):
+        # RECORD has no line for hellowork: the actor did not report it, which a source that ran never does.
         self.night()
         self.assertEqual(self.state("hellowork"), (1, "active"))
+        self.night()
+        self.assertEqual(self.state("hellowork"), (2, "failing"))
 
     def test_nothing_touched_unless_the_run_succeeded_and_was_read_whole(self):
         for kwargs in ({"status": "FAILED"}, {"status": "TIMED-OUT"}, {"read_error": "HTTP 502"}):
@@ -571,6 +687,111 @@ class WttjProfessionsTests(TestCase):
         make_profile("a@example.fr", domains=["ZZ"])
         make_profile("b@example.fr", domains=[])
         self.assertEqual(collect.wttj_professions(Profile.objects.all()), [])
+
+
+class TitleKeywordsTests(TestCase):
+    """The words of the targeted pass (plan of 29/11, decisions 1 and 2): typed jobs and required keywords first, then
+    the other labels of the ROME code of each typed job, the most common among the profiles first."""
+
+    def profile(self, email, jobs=(), include=(), **fields):
+        from accounts.testing import make_profile
+        criteria = {"version": 1, "keywords": {"include": list(include), "exclude": [], "strict": True}} \
+            if include else {"version": 1}
+        return make_profile(email, weighted_preferences={"jobs": [{"custom": job} for job in jobs]},
+                            hard_criteria=criteria, **fields)
+
+    def words(self, **kwargs):
+        from accounts.models import Profile
+        return collect.title_keywords(Profile.objects.order_by("pk"), **kwargs)
+
+    def test_typed_jobs_and_keywords_come_before_the_related_labels(self):
+        self.profile("a@example.fr", jobs=["Développeur web"], include=["Python"])
+        words = self.words()
+        self.assertEqual(words[:2], ["Développeur web", "Python"])
+        self.assertIn("Intégrateur web", words[2:])
+        self.assertIn("Développeur front-end", words[2:])
+
+    def test_related_labels_are_those_of_the_same_rome_code_and_nothing_else(self):
+        self.profile("a@example.fr", jobs=["Développeur web"])
+        from jobs import rome_titles
+        for word in self.words()[1:]:
+            with self.subTest(word=word):
+                self.assertEqual(rome_titles.code_for_appellation(word), "M1855")
+
+    def test_a_label_holding_a_word_already_kept_is_left_out(self):
+        # A title holding « Développeur web » holds « Développeur web mobile » only if it holds the first too: the
+        # actor reads whole words, so the longer one adds nothing.
+        self.profile("a@example.fr", jobs=["Développeur web"])
+        words = self.words()
+        self.assertNotIn("Développeur web mobile", words)
+        self.assertIn("Développeur front-end", words)
+
+    def test_the_feminine_spelling_is_another_title_and_stays(self):
+        self.profile("a@example.fr", jobs=["Boulanger"])
+        words = self.words()
+        self.assertEqual(words[:2], ["Boulanger", "Boulangère"])
+        self.assertNotIn("Aide-boulanger", words)  # a title with « aide-boulanger » holds « boulanger »
+
+    def test_no_word_holds_another_one(self):
+        self.profile("a@example.fr", jobs=["Comptable", "Chargé de communication"], include=["Sage"])
+        folded = [fold(word) for word in self.words()]
+        for index, word in enumerate(folded):
+            for other in folded[:index]:
+                self.assertNotIn(f" {other} ", f" {word} ")
+
+    def test_the_most_common_among_the_profiles_first(self):
+        self.profile("a@example.fr", jobs=["Rare"])
+        self.profile("b@example.fr", jobs=["Commun"])
+        self.profile("c@example.fr", jobs=["Commun"])
+        self.assertEqual(self.words(), ["Commun", "Rare"])
+
+    def test_a_label_shared_by_two_profiles_beats_a_label_of_one(self):
+        self.profile("a@example.fr", jobs=["Développeur web"])
+        self.profile("b@example.fr", jobs=["Développeur web"])
+        self.profile("c@example.fr", jobs=["Comptable"])
+        from jobs import rome_titles
+        words = self.words()
+        self.assertEqual(words[:2], ["Développeur web", "Comptable"])
+        related = words[2:]
+        self.assertEqual(rome_titles.code_for_appellation(related[0]), "M1855")
+        self.assertEqual(rome_titles.code_for_appellation(related[-1]), "M1203")
+
+    def test_sixty_at_most_and_typed_words_survive_the_cut(self):
+        jobs = [f"Métier {name}xx" for name in ("alpha", "bravo", "cirque", "delta", "eclat", "foret", "grain",
+                                                "hiver", "ivoire", "jardin", "koala", "lampe", "miroir", "navire",
+                                                "ocean", "piano", "quartz", "radio", "sable", "tigre", "ulysse",
+                                                "vigne", "wagon", "xenon", "yacht", "zebre")]
+        jobs += [f"Atelier {name}xx" for name in ("alpha", "bravo", "cirque", "delta", "eclat", "foret", "grain",
+                                                  "hiver", "ivoire", "jardin", "koala", "lampe", "miroir", "navire",
+                                                  "ocean", "piano", "quartz", "radio", "sable", "tigre", "ulysse",
+                                                  "vigne", "wagon", "xenon", "yacht", "zebre")]
+        jobs += [f"Bureau {name}xx" for name in ("alpha", "bravo", "cirque", "delta", "eclat", "foret", "grain",
+                                                 "hiver", "ivoire", "jardin", "koala", "lampe", "miroir")]
+        self.profile("a@example.fr", jobs=jobs, include=["Sage"])
+        self.profile("b@example.fr", jobs=["Boulanger"])
+        words = self.words()
+        self.assertEqual(len(words), 60)
+        self.assertEqual(words[:3], jobs[:3])
+        self.assertNotIn("Boulanger-pâtissier", words)  # the related labels come after every typed word
+        self.assertEqual(self.words(limit=2), jobs[:2])
+
+    def test_long_labels_are_left_out(self):
+        self.profile("a@example.fr", jobs=["Comptable"])
+        self.assertTrue(all(len(word) <= collect.RELATED_MAX_LETTERS for word in self.words()[1:]))
+
+    def test_no_word_without_a_job_nor_keyword(self):
+        self.profile("a@example.fr")
+        self.assertEqual(self.words(), [])
+
+    def test_unreadable_criteria_keep_the_typed_job(self):
+        self.profile("a@example.fr", jobs=["Boulanger"])
+        from accounts.models import Profile
+        Profile.objects.update(hard_criteria={"version": 99})
+        self.assertEqual(self.words()[0], "Boulanger")
+
+    def test_unknown_job_gives_itself_only(self):
+        self.profile("a@example.fr", jobs=["Poste inventé"])
+        self.assertEqual(self.words(), ["Poste inventé"])
 
 
 class MissionFieldsTests(SourcesMixin, TestCase):

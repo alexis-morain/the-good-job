@@ -59,25 +59,35 @@ class StepTableTests(NuitBase):
         return recorder.names
 
     def test_business_monday(self):
-        self.assertEqual(self.names("nuit", MONDAY), ["collecte", "collecte_wttj", "notation", "purge_offres",
-                                                      "purge_login_codes", "purge_journal", "purge_assistant",
-                                                      "clearsessions",
+        self.assertEqual(self.names("nuit", MONDAY), ["collecte", "collecte_wttj", "collecte_ciblee",
+                                                      "notation", "purge_offres", "purge_login_codes",
+                                                      "purge_journal", "purge_assistant", "clearsessions",
                                                       "purge_taskruns"])
 
-    def test_saturday_adds_the_learned_summary_and_skips_collection(self):
-        self.assertEqual(self.names("nuit", SATURDAY), ["purge_offres", "purge_login_codes", "purge_journal",
-                                                        "purge_assistant", "clearsessions", "purge_taskruns", "synthese_apprise"])
+    def test_saturday_runs_the_targeted_pass_alone_and_adds_the_learned_summary(self):
+        self.assertEqual(self.names("nuit", SATURDAY), ["collecte_ciblee", "purge_offres", "purge_login_codes",
+                                                        "purge_journal", "purge_assistant", "clearsessions",
+                                                        "purge_taskruns", "synthese_apprise"])
         run = TaskRun.objects.get()
         states = {s["name"]: s["status"] for s in run.steps}
-        self.assertEqual(states["collecte"], "skipped")
-        self.assertEqual(states["notation"], "skipped")
+        self.assertEqual((states["collecte"], states["collecte_wttj"], states["notation"]),
+                         ("skipped", "skipped", "skipped"))
+        self.assertEqual(states["collecte_ciblee"], "ok")
+
+    def test_sunday_runs_the_targeted_pass_alone(self):
+        names = self.names("nuit", SUNDAY)
+        self.assertEqual(names[0], "collecte_ciblee")
+        self.assertNotIn("collecte", names)
+        self.assertNotIn("collecte_wttj", names)
+        self.assertNotIn("notation", names)
 
     def test_sunday_has_no_summary_step_at_all(self):
         self.names("nuit", SUNDAY)
         self.assertNotIn("synthese_apprise", [s["name"] for s in TaskRun.objects.get().steps])
 
-    def test_holiday_skips_collection(self):
-        self.assertEqual(self.names("nuit", HOLIDAY)[0], "purge_offres")
+    def test_holiday_is_a_weekend_for_the_collection(self):
+        names = self.names("nuit", HOLIDAY)
+        self.assertEqual(names[:2], ["collecte_ciblee", "purge_offres"])
 
     def test_saturday_holiday(self):
         names = self.names("nuit", SAT_HOLIDAY)
@@ -100,6 +110,170 @@ class StepTableTests(NuitBase):
                 self.assertIn(step.name, known)
 
 
+class CollectionBudgetTests(NuitBase):
+    """The night is killed at 2 h 50: the collections share the time that leaves 40 minutes to the scoring and the
+    purges (review of lot A). Each gets a deadline; one that has under 5 minutes left is skipped, and says so."""
+
+    class Clock:
+        def __init__(self):
+            self.now = 1000.0
+
+        def __call__(self):
+            return self.now
+
+    def recorder(self, spend=None):
+        clock, spend = self.clock, spend or {}
+
+        class Timed(Recorder):
+            def __call__(this, name, *args, **kwargs):
+                this.deadlines = getattr(this, "deadlines", {})
+                this.deadlines[name] = kwargs.get("deadline", "none")
+                clock.now += spend.get(name, 0)
+                return super().__call__(name, *args, **kwargs)
+
+        return Timed()
+
+    def night(self, *args, spend=None, **kwargs):
+        self.clock = self.Clock()
+        recorder = self.recorder(spend)
+        with mock.patch("supervision.management.commands.nuit.clock", self.clock):
+            result = super().nuit("nuit", *args, recorder=recorder, **kwargs)
+        return recorder, result
+
+    def steps(self):
+        return {step["name"]: step for step in TaskRun.objects.get().steps}
+
+    def test_the_budget_is_the_window_less_forty_minutes(self):
+        self.assertEqual(slots.RESERVE, timedelta(minutes=40))
+        self.assertEqual(slots.collection_budget("nuit"), timedelta(hours=2, minutes=10))
+
+    def test_each_collection_gets_the_same_deadline_and_the_others_none(self):
+        recorder, _ = self.night("--date", MONDAY)
+        deadline = 1000.0 + 7800
+        for name in ("collecte", "collecte_wttj", "collecte_ciblee"):
+            self.assertEqual(recorder.deadlines[name], deadline)
+        self.assertEqual(recorder.deadlines["notation"], "none")
+        self.assertEqual(recorder.deadlines["purge_offres"], "none")
+
+    def test_the_other_slots_have_no_deadline(self):
+        self.clock = self.Clock()
+        recorder = self.recorder()
+        with mock.patch("supervision.management.commands.nuit.clock", self.clock):
+            NuitBase.nuit(self, "matin", "--date", MONDAY, recorder=recorder)
+        self.assertEqual(recorder.deadlines["envoi"], "none")
+
+    def test_a_collection_with_under_five_minutes_left_is_skipped_and_says_so(self):
+        recorder, (_, out) = self.night("--date", MONDAY, spend={"collecte": 7800 - 299})
+        self.assertEqual(recorder.names, ["collecte", "notation", "purge_offres", "purge_login_codes",
+                                          "purge_journal", "purge_assistant", "clearsessions", "purge_taskruns"])
+        steps = self.steps()
+        for name in ("collecte_wttj", "collecte_ciblee"):
+            self.assertEqual(steps[name]["status"], "skipped")
+            self.assertEqual(steps[name]["cause"], "time")  # what the alert reads: a day off has no cause
+            self.assertIn("moins de 5 minutes", steps[name]["output"])
+        self.assertIn("moins de 5 minutes", out)
+        self.assertEqual(steps["notation"]["status"], "ok")
+        self.assertEqual(TaskRun.objects.get().status, "ok")  # a skipped step is not a failure
+        self.assertNotIn("cause", steps["collecte"])
+
+    def test_five_minutes_left_still_runs(self):
+        recorder, _ = self.night("--date", MONDAY, spend={"collecte": 7800 - 300})
+        self.assertIn("collecte_wttj", recorder.names)
+
+    def test_the_skip_is_checked_for_each_collection(self):
+        recorder, _ = self.night("--date", MONDAY, spend={"collecte": 3000, "collecte_wttj": 4600})
+        self.assertIn("collecte_wttj", recorder.names)
+        self.assertNotIn("collecte_ciblee", recorder.names)
+
+    def test_a_dry_run_skips_the_collections_anyway(self):
+        recorder, _ = self.night("--date", MONDAY, "--dry-run")
+        self.assertNotIn("collecte", recorder.names)
+
+    def test_the_worst_case_leaves_forty_minutes(self):
+        """Collections at their own caps (5400 + 5400 + 1800 s) never run past the deadline."""
+        from django.conf import settings
+        total = settings.SCRAPER_TIMEOUT_S * 2 + settings.SCRAPER_TARGETED_TIMEOUT_S
+        self.assertGreater(total, slots.collection_budget("nuit").total_seconds())  # why the deadline exists
+        self.assertEqual(settings.SCRAPER_TARGETED_TIMEOUT_S, 1800)
+
+
+class CollectionReportTests(NuitBase):
+    """What the TaskRun keeps of the collection steps (plan of 29/11, point 1): their masked report, the peak memory
+    and the figures by source."""
+
+    LINE = {"seconds": 12.5, "pushed": 300, "already_seen": 4, "filtered": 9, "cap_reached": True}
+
+    def recorder(self, say=None, runs=None):
+        runs = [{"status": "SUCCEEDED", "seconds": 60.0, "peak_mb": 1500, "sources": {"hellowork": self.LINE}},
+                {"status": "SUCCEEDED", "seconds": 30.0, "peak_mb": 900,
+                 "sources": {"codeur": {**self.LINE, "cap_reached": False}}}] if runs is None else runs
+
+        class Reporting(Recorder):
+            def __call__(this, name, *args, **kwargs):
+                if name in ("collecte", "collecte_ciblee"):
+                    kwargs["metrics"].extend(runs if name == "collecte" else runs[:1])
+                return super().__call__(name, *args, **kwargs)
+
+        return Reporting(say=say)
+
+    def steps(self):
+        return {step["name"]: step for step in TaskRun.objects.get().steps}
+
+    def test_the_report_the_peak_and_the_sources_are_kept(self):
+        self.nuit("nuit", "--date", MONDAY, recorder=self.recorder(say={"collecte": "Collecte\n1. Run\n"}))
+        step = self.steps()["collecte"]
+        self.assertEqual(step["output"], "Collecte\n1. Run\n")
+        self.assertEqual(step["peak_mb"], 1500)
+        self.assertEqual(step["sources"]["hellowork"], self.LINE)
+        self.assertFalse(step["sources"]["codeur"]["cap_reached"])
+
+    def test_the_targeted_pass_is_kept_too_and_the_other_steps_stay_short(self):
+        self.nuit("nuit", "--date", MONDAY, recorder=self.recorder())
+        steps = self.steps()
+        self.assertEqual(steps["collecte_ciblee"]["peak_mb"], 1500)
+        self.assertIn("collecte_wttj", steps)
+        self.assertEqual(set(steps["collecte_wttj"]), {"name", "status", "seconds", "error", "output", "peak_mb",
+                                                       "sources"})
+        self.assertEqual(set(steps["notation"]), {"name", "status", "seconds", "error"})
+
+    def test_a_step_without_figures_keeps_its_report_and_no_peak(self):
+        self.nuit("nuit", "--date", MONDAY, recorder=self.recorder(runs=[]))
+        step = self.steps()["collecte"]
+        self.assertEqual((step["peak_mb"], step["sources"]), (None, {}))
+
+    def test_the_report_is_masked_and_cut(self):
+        say = {"collecte": "proxy http://utilisateur:secret@proxy.example:8080 refusé\n" + "x" * 30_000}
+        self.nuit("nuit", "--date", MONDAY, recorder=self.recorder(say=say))
+        output = self.steps()["collecte"]["output"]
+        self.assertNotIn("secret@", output)
+        self.assertLessEqual(len(output), 20_000)
+
+    def test_a_failed_collection_keeps_its_report_too(self):
+        recorder = self.recorder(say={"collecte": "Collecte incomplète\n"})
+        recorder.failing = {"collecte": CommandError("l’actor a fini en FAILED")}
+        with self.assertRaises(CommandError):
+            self.nuit("nuit", "--date", MONDAY, recorder=recorder)
+        step = self.steps()["collecte"]
+        self.assertEqual((step["status"], step["output"]), ("failed", "Collecte incomplète\n"))
+
+    def test_the_nuit_gives_no_sink_to_the_other_steps(self):
+        seen = {}
+
+        class Spy(Recorder):
+            def __call__(self, name, *args, **kwargs):
+                seen[name] = "metrics" in kwargs
+                return super().__call__(name, *args, **kwargs)
+
+        self.nuit("nuit", "--date", MONDAY, recorder=Spy())
+        self.assertTrue(seen["collecte_ciblee"])
+        self.assertFalse(seen["notation"])
+
+    def test_the_tableau_does_not_show_the_report(self):
+        from supervision import dashboard
+        self.nuit("nuit", "--date", MONDAY, recorder=self.recorder(say={"collecte": "secret fictif\n"}))
+        self.assertNotIn("secret fictif", str(dashboard._runs()))
+
+
 class JournalTests(NuitBase):
     def test_night_goes_on_when_the_actor_is_not_installed(self):
         real_call_command = call_command
@@ -119,7 +293,7 @@ class JournalTests(NuitBase):
         self.assertEqual(states["collecte"]["status"], "failed")
         self.assertIn("n’est pas installé", states["collecte"]["error"])
         self.assertEqual([name for name, step in states.items() if step["status"] == "ok"],
-                         ["collecte_wttj", "notation", "purge_offres", "purge_login_codes", "purge_journal",
+                         ["collecte_wttj", "collecte_ciblee", "notation", "purge_offres", "purge_login_codes", "purge_journal",
                           "purge_assistant", "clearsessions", "purge_taskruns"])
 
     def test_failure_does_not_stop_the_next_steps(self):

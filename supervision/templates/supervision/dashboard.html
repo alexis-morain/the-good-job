@@ -93,6 +93,7 @@
         <tr>
           <th scope="col">Créneau</th><th scope="col">Jour</th><th scope="col">État</th>
           <th scope="col">Durée</th><th scope="col">Étapes en échec</th>
+          <th scope="col">Pic mémoire</th><th scope="col">Sources au plafond</th>
         </tr>
       </thead>
       <tbody>
@@ -103,6 +104,8 @@
           <td>{{ run.status_label }}</td>
           <td>{% if run.duration is None %}-{% else %}{{ run.duration.total_seconds|floatformat:0 }} s{% endif %}</td>
           <td>{{ run.failed_steps|join:", "|default:"-" }}</td>
+          <td>{% if run.peak_mb is None %}-{% else %}{{ run.peak_mb }} Mo{% endif %}</td>
+          <td>{{ run.capped|join:", "|default:"-" }}</td>
         </tr>
         {% endfor %}
       </tbody>

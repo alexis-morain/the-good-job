@@ -302,13 +302,19 @@ class StorageTests(ChainCase):
         self.assertFalse(Contact.objects.exists())
         self.assertFalse(DailyUsage.objects.exists())
 
-    def test_contacts_go_with_the_offer_purge(self):
+    def test_a_followed_offer_survives_the_offer_purge_and_its_contacts_go_on_their_own_clock(self):
+        # Since the review of lot A an offer followed in « Mes offres » is never purged: the people found for it still
+        # go OFFER_DAYS after the search, as the privacy page promises.
         application = self.found()
         JobOffer.objects.filter(pk=application.offer_id).update(
             collected_at=self.now - timedelta(days=OFFER_DAYS + 1))
         call_command("purge_offres", stdout=mock.MagicMock())
-        self.assertFalse(JobOffer.objects.filter(pk=application.offer_id).exists())
+        self.assertTrue(JobOffer.objects.filter(pk=application.offer_id).exists())
+        self.assertTrue(Contact.objects.exists())
+        Contact.objects.update(found_at=self.now - timedelta(days=OFFER_DAYS + 1))
+        call_command("purge_offres", stdout=mock.MagicMock())
         self.assertFalse(Contact.objects.exists())
+        self.assertTrue(JobOffer.objects.filter(pk=application.offer_id).exists())
 
     def test_the_night_purge_drops_contacts_found_more_than_offer_days_ago(self):
         # An offer with a « Oui » is kept for the learning, its application with it: the people found are not.

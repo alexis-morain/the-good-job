@@ -465,3 +465,48 @@ class DryRunTests(NightTestCase):
         self.assertEqual((report.people_cut_offers, report.people_cut_persons), (50, 2))
         self.assertTrue(report.dry_run)
 
+
+
+class NightWindowIntegrationTests(NightTestCase):
+    """Saturday's offers are scored on Monday night, and so are those after a bank holiday Friday."""
+
+    def setUp(self):
+        super().setUp()
+        make_profile("nora@example.fr")
+
+    def last_scoring(self, ago):
+        from supervision.models import TaskRun
+        started = self.now - ago
+        TaskRun.objects.create(slot="nuit", day=started.date(), started_at=started, status="ok", steps=[
+            {"name": "notation", "status": "ok", "seconds": 1, "error": ""}])
+
+    def scored_titles(self):
+        return set(Score.objects.values_list("offer__title", flat=True))
+
+    def test_saturday_to_monday(self):
+        self.last_scoring(timedelta(hours=72))  # Friday
+        saturday = self.offer(ago=timedelta(hours=50), title="Samedi")
+        before = self.offer(ago=timedelta(hours=80), title="Avant")  # before the Friday night's margin
+        self.run_night(phases=["personnes"])
+        self.assertEqual(self.scored_titles(), {"Samedi"})
+        self.assertTrue(JobOffer.objects.filter(pk=before.pk).exists() and saturday)
+
+    def test_without_the_history_the_saturday_offer_is_lost(self):
+        self.offer(ago=timedelta(hours=50), title="Samedi")
+        self.run_night(phases=["personnes"])
+        self.assertEqual(self.scored_titles(), set())
+
+    def test_friday_bank_holiday_to_monday(self):
+        self.last_scoring(timedelta(hours=96))  # Thursday
+        self.offer(ago=timedelta(hours=96), title="Jeudi")
+        self.offer(ago=timedelta(hours=70), title="Samedi")
+        self.run_night(phases=["personnes"])
+        self.assertEqual(self.scored_titles(), {"Jeudi", "Samedi"})
+
+    def test_the_per_person_limit_is_unchanged(self):
+        from matching.selection import NIGHT_PER_PERSON
+        self.assertEqual(NIGHT_PER_PERSON, 40)
+
+    def test_on_demand_keeps_its_own_window(self):
+        from matching import on_demand
+        self.assertEqual(on_demand.WINDOW, timedelta(days=30))

@@ -15,6 +15,10 @@ class ActorSource(NamedTuple):
 ATS_PLATFORMS = frozenset({"greenhouse", "ashby", "lever", "workday", "smartrecruiters", "workable", "personio",
                            "rippling", "recruitee"})
 
+# The big general sources, read twice a night (plan of 29/11): broadly under a low cap, then by title keywords of the
+# active profiles (`collecte_ciblee`).
+TARGETED_SOURCES = ("hellowork", "meteojob", "eures", "la_bonne_alternance", "beetween", "ats")
+
 ACTOR_SOURCES = [
     ActorSource("wttj", "Welcome to the Jungle", "https://www.welcometothejungle.com", []),
     ActorSource("hellowork", "HelloWork", "https://www.hellowork.com", []),

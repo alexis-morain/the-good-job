@@ -5,8 +5,12 @@ from django.conf import settings
 from django.db import models, transaction
 
 # Retention (legal guardrails): the full text goes 7 days after collection, scored or not; the offer goes after
-# 45 days or once expired, unless it carries a swipe feedback (cancelled or not), which the learning needs.
+# 45 days or once expired, unless it carries a swipe feedback (cancelled or not), which the learning needs, or an
+# Application (« Mes offres », whatever its status), which the person follows. An offer
+# that passes the filters of no active profile goes after 15 days (plan of 29/11, decision 4; matching/retention.py),
+# unless somebody scored or judged it or follows it.
 FULL_TEXT_DAYS = 7
+UNMATCHED_DAYS = 15
 OFFER_DAYS = 45
 
 
@@ -42,6 +46,12 @@ class Source(models.Model):
     actor_source = models.CharField("source de l’actor", max_length=50, blank=True, default="")
     # Kept by the import: two nights in a row without an offer turn the source to FAILING.
     empty_runs = models.PositiveSmallIntegerField("nuits sans offre", default=0)
+    # Nights in a row the source answered with nothing at all (no offer, none already seen): not a breakage, but a
+    # board that stays empty for 30 nights is worth a mail (jobs.collect.SILENT_ALERT_RUNS).
+    silent_runs = models.PositiveSmallIntegerField("nuits à vide", default=0)
+    # The counters above as they were before tonight's first pass, and its outcome: a source read twice a night counts
+    # once (jobs.collect.track_sources). Empty when no pass has counted yet.
+    night_snapshot = models.JSONField("état avant la nuit", default=dict, blank=True)
     last_run_at = models.DateTimeField("dernière collecte", null=True, blank=True)
     created_at = models.DateTimeField("créée le", auto_now_add=True)
 
@@ -80,10 +90,10 @@ class JobOfferQuerySet(models.QuerySet):
     def purge(self, now, dry_run=False):
         """The nightly purge: deletes stale offers without feedback (their scores cascade), then blanks the due
         full texts of the remaining ones. `dry_run` counts the same numbers without writing. `kept` is the total of
-        stale offers kept for their feedback, not only the ones that went stale tonight."""
+        stale offers kept for their feedback or application, not only the ones that went stale tonight."""
         stale = self.stale(now)
-        doomed = stale.filter(feedback__isnull=True)
-        kept = stale.filter(feedback__isnull=False).distinct().count()
+        doomed = stale.filter(feedback__isnull=True, applications__isnull=True)
+        kept = stale.filter(models.Q(feedback__isnull=False) | models.Q(applications__isnull=False)).distinct().count()
         if dry_run:
             texts = self.full_text_expired(now).exclude(full_text="").exclude(pk__in=doomed.values("pk")).count()
             return PurgeCounts(texts, doomed.count(), kept)

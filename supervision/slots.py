@@ -16,12 +16,17 @@ class Step:
     saturday_only: bool = False  # absent from the list on other days
     dry_run: str = "pass"  # "pass": gets --dry-run, "skip": skipped in a dry run
     takes_date: bool = False  # gets --date when the slot was given one
+    keeps_report: bool = False  # its masked output and the figures of its actor runs go to the TaskRun (plan of 29/11)
 
 
 NIGHT = [
     # Skipped in a dry run: `collecte --dry-run` still runs the actor, which marks the offers as seen.
-    Step("collecte", business_only=True, dry_run="skip"),
-    Step("collecte_wttj", business_only=True, dry_run="skip"),  # WTTJ by job category (plan of 06/11)
+    Step("collecte", business_only=True, dry_run="skip", keeps_report=True),
+    # WTTJ by job category (plan of 06/11)
+    Step("collecte_wttj", business_only=True, dry_run="skip", keeps_report=True),
+    # The big general sources by title keywords of the active profiles (plan of 29/11): every night, weekends
+    # included, when it is the only collection.
+    Step("collecte_ciblee", dry_run="skip", keeps_report=True),
     Step("notation", business_only=True),
     Step("purge_offres"),
     Step("purge_login_codes"),
@@ -79,3 +84,14 @@ def due(now):
             continue
         result.append(slot)
     return result
+
+
+# What the scoring and the purges need after the collections (review of lot A): the night is killed at its
+# max_duration, so the collections must be over this long before.
+RESERVE = dt.timedelta(minutes=40)
+MIN_COLLECTION = dt.timedelta(minutes=5)  # a collection with less time left is skipped
+
+
+def collection_budget(slot):
+    """How long after its start a pass of `slot` may still collect: its window less RESERVE."""
+    return WINDOWS[slot].max_duration - RESERVE

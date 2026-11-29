@@ -26,19 +26,21 @@ class SourceAdminForm(forms.ModelForm):
 @admin.register(Source)
 class SourceAdmin(admin.ModelAdmin):
     form = SourceAdminForm
-    list_display = ["name", "kind", "actor_source", "served_domains", "state", "empty_runs", "last_run_at", "owner",
+    list_display = ["name", "kind", "actor_source", "served_domains", "state", "empty_runs", "silent_runs",
+                    "last_run_at", "owner",
                     "created_at"]
     list_filter = ["kind", "state"]
     search_fields = ["name", "url", "actor_source", "owner__email"]
     raw_id_fields = ["owner"]
     # Kept by the import.
-    readonly_fields = ["empty_runs", "last_run_at"]
+    readonly_fields = ["empty_runs", "silent_runs", "night_snapshot", "last_run_at"]
     actions = ["cut_and_delete_offers"]
 
     def save_model(self, request, source, form, change):
         # A source turned back to Active by hand starts its count of empty nights again.
         if source.state == Source.State.ACTIVE and "state" in form.changed_data:
-            source.empty_runs = 0
+            source.empty_runs = source.silent_runs = 0
+            source.night_snapshot = {}
         super().save_model(request, source, form, change)
 
     @admin.display(description="Domaines servis")

@@ -71,6 +71,14 @@ class FakeActorMixin:
 
 @override_settings(SCRAPER_MAX_RESULTS_PER_SOURCE=100, SCRAPER_MAX_MINUTES_PER_SOURCE=15)
 class BuildInputTests(SimpleTestCase):
+    def test_title_keywords_only_when_given(self):
+        self.assertNotIn("titleKeywords", scraper.build_input(["hellowork"]))
+        self.assertNotIn("titleKeywords", scraper.build_input(["hellowork"], title_keywords=[]))
+        actor_input = scraper.build_input(["hellowork"], title_keywords=("comptable", "chef de projet"))
+        self.assertEqual(actor_input["titleKeywords"], ["comptable", "chef de projet"])
+        self.assertEqual(actor_input["registryKey"], scraper.REGISTRY_KEY)
+
+
     def test_nightly_input(self):
         self.assertEqual(scraper.build_input(["wttj", "eures"]), {
             "sources": ["wttj", "eures"], "countries": ["FR"], "languages": ["fr"], "mode": "new-only",

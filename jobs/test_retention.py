@@ -13,7 +13,7 @@ from jobs.management.commands.purge_offres import Command
 from jobs.models import FULL_TEXT_DAYS, OFFER_DAYS, JobOffer, Source
 from jobs.testing import make_offer, make_source
 from jobs.tests import AdminTestCase
-from matching.models import Feedback, Score
+from matching.models import Application, Feedback, Score
 
 MINUTE = timedelta(minutes=1)
 
@@ -128,6 +128,48 @@ class PurgeTests(RetentionTestCase):
         self.assertTrue(self.exists(offer))
         self.assertEqual(result.kept, 1)
 
+    def test_offer_followed_in_mes_offres_kept_whatever_its_status(self):
+        # An Application, without any feedback (the assistant and « Trouver qui recrute » create them from a score).
+        for status in Application.Status.values:
+            offer = self.offer(timedelta(days=60))
+            Application.objects.create(user=self.user, offer=offer, status=status)
+            self.assertEqual(JobOffer.objects.purge(self.now).deleted, 0, status)
+            self.assertTrue(self.exists(offer), status)
+            self.assertEqual(Application.objects.filter(offer=offer).count(), 1)
+
+    def test_followed_offer_loses_its_text_and_counts_as_kept(self):
+        offer = self.offer(timedelta(days=60), full_text="texte")
+        Application.objects.create(user=self.user, offer=offer)
+        result = JobOffer.objects.purge(self.now)
+        self.assertEqual((result.texts, result.deleted, result.kept), (1, 0, 1))
+        self.assertEqual(self.text(offer), "")
+
+    def test_followed_expired_offer_kept_too(self):
+        offer = self.offer(timedelta(days=1), expires_at=self.now - MINUTE)
+        Application.objects.create(user=self.user, offer=offer)
+        self.assertEqual(JobOffer.objects.purge(self.now).deleted, 0)
+        self.assertTrue(self.exists(offer))
+
+    def test_an_offer_with_feedback_and_an_application_counts_once(self):
+        offer = self.offer(timedelta(days=60))
+        Feedback.objects.create(user=self.user, offer=offer, verdict=Feedback.Verdict.YES)
+        Application.objects.create(user=self.user, offer=offer)
+        Application.objects.create(user=User.objects.create_user("max@example.fr"), offer=offer)
+        self.assertEqual(JobOffer.objects.purge(self.now).kept, 1)
+
+    def test_scores_without_feedback_nor_application_still_go_with_the_offer(self):
+        offer = self.offer(timedelta(days=60))
+        Score.objects.create(user=self.user, offer=offer, score=3, reason="Raison fictive.")
+        self.assertEqual(JobOffer.objects.purge(self.now).deleted, 1)
+        self.assertFalse(Score.objects.exists())
+
+    def test_the_dry_run_agrees(self):
+        offer = self.offer(timedelta(days=60))
+        Application.objects.create(user=self.user, offer=offer)
+        self.offer(timedelta(days=60))
+        dry = JobOffer.objects.purge(self.now, dry_run=True)
+        self.assertEqual((dry.deleted, dry.kept), (1, 1))
+
     def test_dry_run_counts_without_writing(self):
         self.seed_night()
         dry = JobOffer.objects.purge(self.now, dry_run=True)
@@ -149,13 +191,13 @@ class PurgeCommandTests(RetentionTestCase):
 
     def test_writes_one_line(self):
         self.assertEqual(self.run_command(),
-                         "purge : 2 textes effacés, 1 offres supprimées (1 gardées pour leur avis)\n")
+                         "purge : 2 textes effacés, 1 offres supprimées (1 gardées pour leur avis ou leur suivi)\n")
         self.assertEqual(JobOffer.objects.count(), 2)
         self.assertFalse(JobOffer.objects.exclude(full_text="").exists())
 
     def test_dry_run(self):
         self.assertEqual(self.run_command("--dry-run"), "purge (--dry-run, rien d’écrit) : 2 textes effacés, "
-                         "1 offres supprimées (1 gardées pour leur avis)\n")
+                         "1 offres supprimées (1 gardées pour leur avis ou leur suivi)\n")
         self.assertEqual(JobOffer.objects.count(), 3)
 
     def test_help_follows_the_constants(self):

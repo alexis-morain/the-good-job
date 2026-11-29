@@ -12,9 +12,13 @@ from jobs.text import job_words
 from matching import scoring
 from matching.models import Score
 from onboarding import criteria, rome
+from supervision.models import TaskRun
 
-# The night scores the offers collected in the last NIGHT_WINDOW, NIGHT_PER_PERSON at most per person (decision 11).
+# The night scores the offers collected since the last night that scored (night_window), NIGHT_PER_PERSON at most per
+# person (decision 11); NIGHT_WINDOW is the shortest window and the one without history.
 NIGHT_WINDOW = timedelta(hours=48)
+NIGHT_WINDOW_MAX = timedelta(days=7)
+NIGHT_MARGIN = timedelta(hours=6)
 NIGHT_PER_PERSON = 40
 # What selecting the offers of a profile with damaged criteria may raise: normalize() and the filters.
 BROKEN_CRITERIA = (ValueError, KeyError, TypeError)
@@ -25,11 +29,34 @@ SUMMARY_WEIGHT = 1
 logger = logging.getLogger(__name__)
 
 
+def night_window(now):
+    """How far back the night's scoring looks: to the start of the last night pass of the last NIGHT_WINDOW_MAX whose
+    scoring succeeded, less NIGHT_MARGIN, between NIGHT_WINDOW and NIGHT_WINDOW_MAX. Without such a pass: the whole
+    NIGHT_WINDOW_MAX when the site has a history of nights (the scoring has been failing or off: nothing was lost
+    that the window can still reach), NIGHT_WINDOW when it has none (a first night). A fixed 48 hours lost
+    Saturday's offers on Monday (the weekend collects without scoring), and more after a bank holiday. The offers
+    already scored for a person are left out by `candidates`, so a long window costs nothing twice."""
+    finished = TaskRun.objects.filter(slot="nuit", status__in=["ok", "failed", "interrupted"], started_at__lt=now)
+    recent = finished.filter(started_at__gte=now - NIGHT_WINDOW_MAX).order_by("-started_at").only("started_at", "steps")
+    for run in recent:
+        if any(step.get("name") == "notation" and step.get("status") == "ok" for step in run.steps):
+            return min(max(now - run.started_at + NIGHT_MARGIN, NIGHT_WINDOW), NIGHT_WINDOW_MAX)
+    return NIGHT_WINDOW_MAX if finished.exists() else NIGHT_WINDOW
+
+
 def active_profiles():
     """Profiles of the people who get the daily email and finished the questionnaire: the mailable ones, so under
     the api engine only those with a working OpenRouter key."""
     return (Profile.objects.filter(user__in=User.objects.mailable(), onboarding_completed_at__isnull=False)
             .select_related("user"))
+
+
+def retained_profiles():
+    """Profiles whose wishes the stock of offers is kept for (the early purge, matching/retention.py): every account
+    that may come back, finished its questionnaire, not unsubscribed nor disabled, whatever its OpenRouter key or its
+    pause: a refused key must not cost its offers a night."""
+    return (Profile.objects.filter(user__is_active=True, onboarding_completed_at__isnull=False)
+            .exclude(user__status=User.Status.UNSUBSCRIBED).select_related("user"))
 
 
 def profile_criteria(profile):

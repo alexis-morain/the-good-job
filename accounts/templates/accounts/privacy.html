@@ -65,13 +65,15 @@
     <div class="my-data__row">
       <dt>Notes des offres</dt>
       <dd>Une note et une raison par offre. Effacées avec l’offre au bout de {{ offer_days }} jours.
-        Si vous avez donné un avis sur l’offre, elle reste (sans son texte complet), et sa note avec elle,
-        tant que votre compte existe.</dd>
+        Si vous avez donné un avis sur l’offre, ou si vous la suivez dans «&nbsp;Mes offres&nbsp;» (quel que
+        soit son statut), elle reste (sans son texte complet), et sa note avec elle, tant que votre compte existe.</dd>
     </div>
     <div class="my-data__row">
       <dt>Texte complet des offres</dt>
       <dd>Lu pour résumer et noter, effacé au bout de {{ full_text_days }} jours.
-        Ces offres sont publiques et communes à tous les comptes.</dd>
+        Ces offres sont publiques et communes à tous les comptes.
+        Une offre qui ne correspond aux filtres d’aucun compte actif est effacée au bout de
+        {{ unmatched_days }} jours, sauf si quelqu’un l’a notée, jugée ou suivie.</dd>
     </div>
     <div class="my-data__row">
       <dt>Envois</dt>

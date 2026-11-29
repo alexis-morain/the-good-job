@@ -12,8 +12,10 @@ from django.conf import settings
 from django.utils import timezone
 
 import mail
+from jobs import collect
 from jobs.models import JobOffer, Source
 from onboarding import schedule
+from supervision import slots
 from supervision.models import AlertSent
 from supervision.redaction import redact_text
 
@@ -47,9 +49,17 @@ def problems_for(run, outputs):
     """The reasons to write for a final TaskRun (saved or not): a list of dicts with reason, label, title, detail
     and output."""
     problems = []
+    collections = {step.name for step in slots.NIGHT if step.keeps_report}
     for result in run.steps:
-        if result.get("status") == "failed":
-            name = result.get("name", "")
+        name = result.get("name", "")
+        if result.get("status") == "skipped" and result.get("cause") == "time" and name in collections:
+            problems.append(_problem(f"no_time:{name}"[:60], f"collecte {safe(name)} ignorée faute de temps",
+                                     "Moins de 5 minutes restaient avant l’heure limite des collectes de la nuit : "
+                                     "les collectes précédentes ont pris la place, la notation était gardée."))
+        elif result.get("status") == "failed" and name in collections and "TIMED-OUT" in result.get("error", ""):
+            problems.append(_problem(f"timeout:{name}"[:60], f"collecte {safe(name)} arrêtée par son délai",
+                                     safe(result.get("error", "")), _tail(outputs.get(name, ""))))
+        elif result.get("status") == "failed":
             problems.append(_problem(f"step:{name}"[:60], f"étape {safe(name)} en échec",
                                      safe(result.get("error", "")), _tail(outputs.get(name, ""))))
     if run.slot == "nuit":
@@ -61,6 +71,13 @@ def problems_for(run, outputs):
             problems.append(_problem("sources", "sources passées « En échec » cette nuit",
                                      "\n".join(names) + f"\nAu total : {total} source{'s' if total > 1 else ''}"
                                      " « En échec »."))
+        silent = Source.objects.filter(state=Source.State.ACTIVE, silent_runs=collect.SILENT_ALERT_RUNS,
+                                       last_run_at__gte=run.started_at).order_by("name")
+        names = [f"- {safe(source.name)} ({safe(source.actor_source or source.kind)})" for source in silent]
+        if names:
+            problems.append(_problem("silent_sources", f"sources vides depuis {collect.SILENT_ALERT_RUNS} nuits",
+                                     "\n".join(names) + "\nElles répondent, mais n’ont rien à offrir ni rien vu "
+                                     "depuis un mois : elles ne sont pas en panne. À vérifier, ou à désactiver."))
         collected = any(r.get("name") == "collecte" and r.get("status") == "ok" for r in run.steps)
         if collected and schedule.is_business_day(_day(run)) \
                 and not JobOffer.objects.filter(collected_at__gte=run.started_at).exists():

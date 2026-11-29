@@ -1,6 +1,7 @@
 """Figures of the admin dashboard (the design plan): counts only, never an address, a name or
 a text written by a person or by a third party (S6). Pure on `now`, so the page only renders them."""
 import datetime as dt
+import re
 from datetime import timedelta
 
 from django.db.models import Q
@@ -54,13 +55,30 @@ def _failing_sources():
             for source in sources]
 
 
+_SOURCE_KEY = re.compile(r"[a-z0-9_]{1,50}")
+
+
+def _collection_figures(run):
+    """(highest peak memory in MB of the collection steps, sorted keys of the sources that reached their cap): the
+    figures of a night's collection (plan of 29/11), never its report."""
+    peaks = [step["peak_mb"] for step in run.steps if isinstance(step.get("peak_mb"), int)]
+    capped = {key for step in run.steps if isinstance(step.get("sources"), dict)
+              for key, line in step["sources"].items()
+              if isinstance(line, dict) and line.get("cap_reached") is True and _SOURCE_KEY.fullmatch(key)}
+    return max(peaks, default=None), sorted(capped)
+
+
 def _runs():
     """The latest passes of the night command. Only the names of the steps that failed: their error lines can carry
     text from third-party sites."""
-    return [{"pk": run.pk, "slot": run.get_slot_display(), "day": run.day, "status": run.status,
-             "status_label": run.get_status_display(), "duration": run.duration,
-             "failed_steps": [step["name"] for step in run.steps if step.get("status") == "failed"]}
-            for run in TaskRun.objects.order_by("-started_at", "-pk")[:RUNS_SHOWN]]
+    rows = []
+    for run in TaskRun.objects.order_by("-started_at", "-pk")[:RUNS_SHOWN]:
+        peak_mb, capped = _collection_figures(run)
+        rows.append({"pk": run.pk, "slot": run.get_slot_display(), "day": run.day, "status": run.status,
+                     "status_label": run.get_status_display(), "duration": run.duration,
+                     "failed_steps": [step["name"] for step in run.steps if step.get("status") == "failed"],
+                     "peak_mb": peak_mb, "capped": capped})
+    return rows
 
 
 def build(now):

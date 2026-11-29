@@ -8,7 +8,8 @@ from accounts.testing import make_profile
 from jobs.models import JobOffer
 from jobs.testing import OfferMaker, make_offer, make_source
 from matching.models import Score
-from matching.selection import (NIGHT_PER_PERSON, NIGHT_WINDOW, active_profiles, candidates, offers_to_summarize,
+from matching.selection import (NIGHT_MARGIN, NIGHT_PER_PERSON, NIGHT_WINDOW, NIGHT_WINDOW_MAX, active_profiles,
+                                candidates, night_window, offers_to_summarize,
                                 profile_criteria)
 
 CDI_ONLY = {"version": 1, "contracts": {"values": ["cdi"], "strict": True}}
@@ -323,3 +324,82 @@ class CandidatesOrderTests(SelectionTestCase):
             sources = [offer.source.name for offer in picked]
         self.assertEqual(len(sources), 2)
 
+
+
+class NightWindowTests(TestCase):
+    """The window of the night's scoring follows the last night that scored (plan of 29/11, review of lot A): the
+    weekend collects without scoring, so the Monday window must reach back to the Friday one."""
+
+    def setUp(self):
+        self.now = timezone.now()
+
+    def night(self, ago, notation="ok", slot="nuit", status="ok"):
+        from supervision.models import TaskRun
+        started = self.now - ago
+        steps = [{"name": "collecte", "status": "ok", "seconds": 1, "error": ""},
+                 {"name": "notation", "status": notation, "seconds": 1, "error": ""}]
+        return TaskRun.objects.create(slot=slot, day=started.date(), started_at=started, status=status, steps=steps)
+
+    def test_without_history_48_hours(self):
+        self.assertEqual(night_window(self.now), NIGHT_WINDOW)
+        self.assertEqual(NIGHT_WINDOW, timedelta(hours=48))
+
+    def test_after_a_weekend_back_to_the_last_scoring_with_a_margin(self):
+        self.night(timedelta(hours=72))  # Friday 04:00 for a Monday 04:00 night
+        self.assertEqual(night_window(self.now), timedelta(hours=72) + NIGHT_MARGIN)
+        self.assertEqual(NIGHT_MARGIN, timedelta(hours=6))
+
+    def test_after_a_bank_holiday_friday(self):
+        self.night(timedelta(hours=96))  # Thursday 04:00
+        self.assertEqual(night_window(self.now), timedelta(hours=102))
+
+    def test_never_under_48_hours(self):
+        self.night(timedelta(hours=24))
+        self.assertEqual(night_window(self.now), NIGHT_WINDOW)
+
+    def test_never_over_seven_days(self):
+        self.night(timedelta(days=20))
+        self.assertEqual(night_window(self.now), NIGHT_WINDOW_MAX)
+        self.assertEqual(NIGHT_WINDOW_MAX, timedelta(days=7))
+
+    def test_the_last_night_that_scored_counts_not_the_last_night(self):
+        self.night(timedelta(hours=72))
+        self.night(timedelta(hours=48), notation="skipped")  # Saturday
+        self.night(timedelta(hours=24), notation="failed", status="failed")
+        self.night(timedelta(hours=60), slot="matin")
+        self.night(timedelta(hours=1), status="running")  # tonight, still going
+        self.assertEqual(night_window(self.now), timedelta(hours=78))
+
+    def test_a_night_whose_scoring_failed_is_not_a_scoring(self):
+        # History but no scoring in the last 7 days: look all the way back, not 48 hours.
+        self.night(timedelta(hours=100), notation="failed", status="failed")
+        self.assertEqual(night_window(self.now), NIGHT_WINDOW_MAX)
+
+    def test_many_nights_without_a_scoring_give_seven_days(self):
+        for number in range(1, 13):
+            self.night(timedelta(hours=12 * number), notation="skipped" if number % 2 else "failed",
+                       status="ok" if number % 2 else "failed")
+        self.assertEqual(night_window(self.now), NIGHT_WINDOW_MAX)
+
+    def test_a_scoring_behind_more_than_ten_nights_is_still_found(self):
+        for number in range(1, 13):
+            self.night(timedelta(hours=10 * number), notation="skipped")
+        self.night(timedelta(hours=130))  # the only scoring, 12 passes back
+        self.assertEqual(night_window(self.now), timedelta(hours=136))
+
+    def test_a_scoring_older_than_seven_days_is_no_scoring_but_is_history(self):
+        self.night(timedelta(days=8))
+        self.assertEqual(night_window(self.now), NIGHT_WINDOW_MAX)
+
+    def test_tonights_own_pass_is_no_history(self):
+        self.night(timedelta(minutes=5), status="running", notation="skipped")
+        self.assertEqual(night_window(self.now), NIGHT_WINDOW)
+
+    def test_another_slot_is_no_history(self):
+        self.night(timedelta(hours=30), slot="matin", notation="skipped")
+        self.assertEqual(night_window(self.now), NIGHT_WINDOW)
+
+    def test_the_most_recent_scoring_wins(self):
+        self.night(timedelta(hours=200))
+        self.night(timedelta(hours=72))
+        self.assertEqual(night_window(self.now), timedelta(hours=78))

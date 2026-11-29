@@ -16,7 +16,7 @@ from accounts.forms import CodeForm, EmailForm
 from accounts.management.commands import purge_login_codes
 from accounts.models import OpenRouterKey, Profile
 from config.backups import BACKUP_DAYS
-from jobs.models import FULL_TEXT_DAYS, OFFER_DAYS
+from jobs.models import FULL_TEXT_DAYS, OFFER_DAYS, UNMATCHED_DAYS
 
 RATE_LIMITED = ("Trop de demandes pour cette adresse. Réessayez dans quelques minutes, "
                 "ou utilisez le dernier code reçu.")
@@ -183,7 +183,7 @@ def privacy(request):
     from contacts import caps  # contacts builds on accounts
 
     return render(request, "accounts/privacy.html", {
-        "full_text_days": FULL_TEXT_DAYS, "offer_days": OFFER_DAYS, "code_days": purge_login_codes.KEEP.days,
+        "full_text_days": FULL_TEXT_DAYS, "offer_days": OFFER_DAYS, "unmatched_days": UNMATCHED_DAYS, "code_days": purge_login_codes.KEEP.days,
         "session_days": settings.SESSION_COOKIE_AGE // 86400, "backup_days": BACKUP_DAYS,
         "journal_days": journal.KEEP.days, "failure_days": purge_login_codes.KEEP.days,
         "kept_hours": int(deletion.CODE_KEEP.total_seconds() // 3600), "legal_email": settings.LEGAL_EMAIL,

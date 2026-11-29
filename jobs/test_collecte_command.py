@@ -33,6 +33,11 @@ def night_record():
     return run_stats_record(**lines)
 
 
+# One actor run: the split of the big sources under a lower cap has its own tests (SplitPassesTests).
+SINGLE_RUN = override_settings(SCRAPER_MAX_RESULTS_PER_SOURCE=1000, SCRAPER_BROAD_MAX_RESULTS_TARGETED_SOURCES=1000)
+
+
+@SINGLE_RUN
 class CollecteCommandTests(FakeActorMixin, TestCase):
     def setUp(self):
         super().setUp()
@@ -82,7 +87,9 @@ class CollecteCommandTests(FakeActorMixin, TestCase):
         self.assertIsNone(sources["wttj"].last_run_at)
         self.assertIsNone(sources["la_bonne_alternance"].last_run_at)
         runs = {key: source.empty_runs for key, source in sources.items()}
-        self.assertEqual((runs["taleez"], runs["meteojob"], runs["codeur"]), (0, 1, 1))
+        # meteojob broke (HTTP 503); codeur and the like answered with nothing, which is not a breakage.
+        self.assertEqual((runs["taleez"], runs["meteojob"], runs["codeur"]), (0, 1, 0))
+        self.assertEqual(sources["codeur"].silent_runs, 1)
         self.assertEqual(sources["meteojob"].state, Source.State.ACTIVE)
 
     def test_second_empty_night_turns_failing_and_a_sound_night_brings_it_back(self):
@@ -236,6 +243,7 @@ class CollecteCommandTests(FakeActorMixin, TestCase):
             "run SUCCEEDED"))
 
 
+@SINGLE_RUN
 class RunStatsCommandTests(FakeActorMixin, TestCase):
     """The lines of the actor from its RUN_STATS record (spec 4.7); without it, no line and no counter moves."""
 
@@ -270,7 +278,7 @@ class RunStatsCommandTests(FakeActorMixin, TestCase):
                       "  Lignes de l’actor : enregistrement RUN_STATS du run.\n", output)
         self.assertIn("profilculture (ProfilCulture) : 1 lue, 1 nouvelle, 0 déjà connue, 0 écartée ; actor : "
                       "1 poussée, 1 filtrée, 0 doublon, 2 doublons entre sources, 12 déjà vues, 0 invalide, "
-                      "arrêtée par son budget de temps", output)
+                      "arrêtée par son budget de temps, 40 s", output)
         self.assertIn("codeur (Codeur.com) : 0 lue, 0 nouvelle, 0 déjà connue, 0 écartée ; actor : 0 poussée, "
                       "0 filtrée, 0 doublon, 0 doublon entre sources, 0 déjà vue, 2 invalides", output)
         self.assertIn("  Arrêtées par leur budget de temps : profilculture.", output)
@@ -380,3 +388,290 @@ class TargetedWttjTests(FakeActorMixin, TestCase):
         output, actor_input = self.run_command("collecte_wttj")
         self.assertIsNone(actor_input)
         self.assertIn("désactivée", output)
+
+
+def seen_inputs(storage):
+    """The input of every actor run of the test, the first first."""
+    return [json.loads(line) for line in (storage / "fake-inputs.jsonl").read_text().splitlines()]
+
+
+@override_settings(SCRAPER_MAX_RESULTS_PER_SOURCE=1000, SCRAPER_BROAD_MAX_RESULTS_TARGETED_SOURCES=300)
+class SplitPassesTests(FakeActorMixin, TestCase):
+    """The actor has one cap for all its sources: the six big general sources run apart under the lower cap (plan of
+    29/11, point 3)."""
+
+    def setUp(self):
+        super().setUp()
+        boards = self.storage / "ats-france.txt"
+        boards.write_text("greenhouse:exemple\n")
+        patcher = mock.patch.object(scraper, "ATS_BOARDS", boards)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def collect(self, *args, **behaviour):
+        self.behave(run_stats=night_record(), **behaviour)
+        out = StringIO()
+        call_command("collecte", *args, stdout=out)
+        return out.getvalue(), seen_inputs(self.storage)
+
+    def test_two_runs_one_per_cap(self):
+        output, inputs = self.collect()
+        self.assertEqual(len(inputs), 2)
+        heavy, light = inputs
+        self.assertEqual(set(heavy["sources"]), {"hellowork", "meteojob", "eures", "beetween", "ats"})
+        self.assertEqual(heavy["maxResultsPerSource"], 300)
+        self.assertEqual(light["maxResultsPerSource"], 1000)
+        self.assertFalse(set(light["sources"]) & set(heavy["sources"]))
+        self.assertNotIn("wttj", light["sources"])
+        self.assertIn("companies", heavy)
+        self.assertNotIn("companies", light)  # the boards only matter to `ats`
+        self.assertEqual({heavy["registryKey"], light["registryKey"]}, {"tri-offres"})
+        self.assertIn("=== Passage 1 sur 2 (plafond 300 par source) ===", output)
+        self.assertIn("=== Passage 2 sur 2 (plafond 1000 par source) ===", output)
+
+    def test_every_source_is_tracked_once_whatever_the_run(self):
+        self.collect()
+        sources = {s.actor_source: s for s in Source.objects.exclude(actor_source="")}
+        for key in ("hellowork", "eures", "taleez", "codeur"):
+            self.assertIsNotNone(sources[key].last_run_at, key)
+
+    def test_equal_caps_make_one_run(self):
+        with override_settings(SCRAPER_BROAD_MAX_RESULTS_TARGETED_SOURCES=1000):
+            _, inputs = self.collect()
+        self.assertEqual(len(inputs), 1)
+
+    def test_only_big_sources_active_one_run_under_the_low_cap(self):
+        Source.objects.exclude(actor_source__in=["hellowork", "eures"]).update(state=Source.State.DISABLED)
+        _, inputs = self.collect()
+        self.assertEqual([(i["sources"], i["maxResultsPerSource"]) for i in inputs], [(["eures", "hellowork"], 300)])
+
+    def test_no_big_source_active_one_run_under_the_normal_cap(self):
+        Source.objects.filter(actor_source__in=["hellowork", "meteojob", "eures", "beetween", "ats"]) \
+            .update(state=Source.State.DISABLED)
+        _, inputs = self.collect()
+        self.assertEqual([i["maxResultsPerSource"] for i in inputs], [1000])
+
+    def test_a_failing_first_run_does_not_stop_the_second_and_the_command_fails_at_the_end(self):
+        self.behave(run_stats=night_record(), exit=1)
+        with self.assertRaises(CommandError) as raised:
+            call_command("collecte", stdout=StringIO())
+        self.assertEqual(len(seen_inputs(self.storage)), 2)
+        self.assertEqual(str(raised.exception).count("FAILED"), 2)
+
+    def test_figures_by_source_for_the_night_journal(self):
+        metrics = []
+        self.behave(run_stats=night_record())
+        call_command("collecte", stdout=StringIO(), metrics=metrics)
+        self.assertEqual(len(metrics), 2)
+        self.assertEqual({run["status"] for run in metrics}, {"SUCCEEDED"})
+        self.assertTrue(all(isinstance(run["peak_mb"], int) for run in metrics))
+        line = metrics[0]["sources"]["hellowork"]
+        self.assertEqual(set(line), {"seconds", "pushed", "already_seen", "filtered", "cap_reached"})
+        self.assertEqual((line["pushed"], line["seconds"], line["cap_reached"]), (5, 40.5, False))
+
+    def test_cap_reached_when_pushed_hits_the_cap_of_the_run(self):
+        record = night_record()
+        record["sources"]["hellowork"]["pushed"] = 300
+        record["sources"]["codeur"]["pushed"] = 300  # under its own cap of 1000: not reached
+        metrics = []
+        self.behave(run_stats=record)
+        call_command("collecte", stdout=StringIO(), metrics=metrics)
+        reached = {key: line["cap_reached"] for run in metrics for key, line in run["sources"].items()}
+        self.assertTrue(reached["hellowork"])
+        self.assertFalse(reached["codeur"])
+
+
+@override_settings(SCRAPER_TARGETED_MAX_RESULTS=5000)
+class TargetedPassTests(FakeActorMixin, TestCase):
+    """`collecte_ciblee`: the big general sources by title keywords of the active profiles (plan of 29/11, point 2)."""
+
+    def setUp(self):
+        super().setUp()
+        boards = self.storage / "ats-france.txt"
+        boards.write_text("greenhouse:exemple\n")
+        patcher = mock.patch.object(scraper, "ATS_BOARDS", boards)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def profile(self, email="nora@example.fr", jobs=("Comptable",), **fields):
+        from accounts.testing import make_profile
+        return make_profile(email, weighted_preferences={"jobs": [{"custom": job} for job in jobs]}, **fields)
+
+    def run_command(self, *args, **behaviour):
+        self.behave(items=[item for item in ITEMS if item["source"] in {"hellowork", "eures"}],
+                    run_stats=night_record(), **behaviour)
+        out = StringIO()
+        call_command("collecte_ciblee", *args, stdout=out)
+        return out.getvalue(), (seen_inputs(self.storage) if (self.storage / "fake-inputs.jsonl").exists() else [])
+
+    def test_the_big_sources_by_the_words_of_the_profiles(self):
+        self.profile(jobs=["Comptable", "Boulanger"])
+        output, inputs = self.run_command()
+        self.assertEqual(len(inputs), 1)
+        actor_input = inputs[0]
+        self.assertEqual(actor_input["sources"], ["ats", "beetween", "eures", "hellowork", "meteojob"])
+        self.assertEqual(actor_input["titleKeywords"][:2], ["Comptable", "Boulanger"])
+        self.assertLessEqual(len(actor_input["titleKeywords"]), 60)
+        self.assertEqual(actor_input["maxResultsPerSource"], 5000)
+        self.assertEqual((actor_input["registryKey"], actor_input["mode"]), (scraper.REGISTRY_KEY, "new-only"))
+        self.assertIn("companies", actor_input)
+        self.assertIn("Mots du titre (", output)
+        self.assertIn("Actor lancé sur 5 sources", output)
+        self.assertEqual(JobOffer.objects.filter(source__actor_source="hellowork").count(), 5)
+
+    @override_settings(SCRAPER_TARGETED_MAX_RESULTS=1234)
+    def test_the_cap_is_a_setting(self):
+        self.profile()
+        _, inputs = self.run_command()
+        self.assertEqual(inputs[0]["maxResultsPerSource"], 1234)
+
+    def test_keywords_required_by_a_profile_are_words_too(self):
+        self.profile(jobs=[], hard_criteria={"version": 1, "keywords": {"include": ["Sage"], "exclude": [],
+                                                                         "strict": True}})
+        _, inputs = self.run_command()
+        self.assertEqual(inputs[0]["titleKeywords"], ["Sage"])
+
+    def test_no_word_no_run_and_a_clear_message(self):
+        self.profile(jobs=[])
+        output, inputs = self.run_command()
+        self.assertEqual(inputs, [])
+        self.assertIn("Aucun mot dans les profils actifs", output)
+        self.assertIn("pas de run ciblé", output)
+
+    def test_no_active_profile_no_run(self):
+        self.profile(onboarding_completed_at=None)
+        output, inputs = self.run_command()
+        self.assertEqual(inputs, [])
+        self.assertIn("Aucun mot", output)
+
+    def test_only_the_active_big_sources_are_asked(self):
+        self.profile()
+        Source.objects.filter(actor_source__in=["meteojob", "beetween", "ats"]).update(state=Source.State.DISABLED)
+        _, inputs = self.run_command()
+        self.assertEqual(inputs[0]["sources"], ["eures", "hellowork"])
+        self.assertNotIn("companies", inputs[0])
+
+    def test_no_big_source_active_no_run(self):
+        self.profile()
+        Source.objects.filter(actor_source__in=["hellowork", "meteojob", "eures", "beetween", "ats",
+                                                "la_bonne_alternance"]).update(state=Source.State.DISABLED)
+        output, inputs = self.run_command()
+        self.assertEqual(inputs, [])
+        self.assertIn("Aucune des sources ciblées", output)
+
+    def test_la_bonne_alternance_joins_with_its_key(self):
+        self.profile()
+        with override_settings(LBA_API_TOKEN="jeton-fictif"):
+            _, inputs = self.run_command()
+        self.assertIn("la_bonne_alternance", inputs[0]["sources"])
+
+    def test_inactive_profile_words_are_not_asked(self):
+        self.profile("a@example.fr", jobs=["Comptable"])
+        self.profile("b@example.fr", jobs=["Boulanger"], onboarding_completed_at=None)
+        _, inputs = self.run_command()
+        self.assertNotIn("Boulanger", inputs[0]["titleKeywords"])
+
+    def test_figures_for_the_night_journal(self):
+        self.profile()
+        metrics = []
+        self.behave(items=[], run_stats=night_record())
+        call_command("collecte_ciblee", stdout=StringIO(), metrics=metrics)
+        self.assertEqual(len(metrics), 1)
+        self.assertEqual(set(metrics[0]["sources"]), {"hellowork", "meteojob", "eures", "beetween", "ats"})
+
+    def test_the_command_is_listed_in_the_night(self):
+        from supervision import slots
+        names = [step.name for step in slots.NIGHT]
+        self.assertEqual(names.index("collecte_ciblee"), names.index("collecte_wttj") + 1)
+
+
+class DeadlineTests(FakeActorMixin, TestCase):
+    """The night gives its collections a deadline (monotonic seconds): the actor's timeout is the smaller of its
+    own cap and the time left, and a pass with under 5 minutes left does not start."""
+
+    def setUp(self):
+        super().setUp()
+        boards = self.storage / "ats-france.txt"
+        boards.write_text("greenhouse:exemple\n")
+        patcher = mock.patch.object(scraper, "ATS_BOARDS", boards)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        from accounts.testing import make_profile
+        make_profile(weighted_preferences={"jobs": [{"custom": "Comptable"}]})
+
+    def collect(self, name, left=None, **behaviour):
+        """Run `name` with `left` seconds before its deadline (none: no deadline); (output, timeouts of the runs)."""
+        import time
+        self.behave(items=[], run_stats=night_record(), **behaviour)
+        out, options = StringIO(), {} if left is None else {"deadline": time.monotonic() + left}
+        with mock.patch.object(scraper, "run", wraps=scraper.run) as run:
+            call_command(name, stdout=out, **options)
+        return out.getvalue(), [call.kwargs["timeout_s"] for call in run.call_args_list]
+
+    @override_settings(SCRAPER_TIMEOUT_S=5400, SCRAPER_BROAD_MAX_RESULTS_TARGETED_SOURCES=1000)
+    def test_without_a_deadline_the_own_cap(self):
+        _, timeouts = self.collect("collecte")
+        self.assertEqual(timeouts, [5400])
+
+    @override_settings(SCRAPER_TIMEOUT_S=5400, SCRAPER_BROAD_MAX_RESULTS_TARGETED_SOURCES=1000)
+    def test_the_time_left_when_it_is_shorter(self):
+        _, timeouts = self.collect("collecte", left=1000)
+        self.assertEqual(len(timeouts), 1)
+        self.assertTrue(990 < timeouts[0] <= 1000)
+
+    @override_settings(SCRAPER_TIMEOUT_S=5400, SCRAPER_BROAD_MAX_RESULTS_TARGETED_SOURCES=1000)
+    def test_the_own_cap_when_it_is_shorter(self):
+        _, timeouts = self.collect("collecte", left=100_000)
+        self.assertEqual(timeouts, [5400])
+
+    @override_settings(SCRAPER_TARGETED_TIMEOUT_S=1800, SCRAPER_TIMEOUT_S=5400)
+    def test_the_targeted_pass_has_its_own_cap(self):
+        _, timeouts = self.collect("collecte_ciblee")
+        self.assertEqual(timeouts, [1800])
+        _, timeouts = self.collect("collecte_ciblee", left=100_000)
+        self.assertEqual(timeouts, [1800])
+        _, timeouts = self.collect("collecte_ciblee", left=600)
+        self.assertTrue(590 < timeouts[0] <= 600)
+
+    @override_settings(SCRAPER_TIMEOUT_S=5400)
+    def test_wttj_keeps_the_general_cap(self):
+        _, timeouts = self.collect("collecte_wttj")
+        self.assertEqual(timeouts, [5400])
+
+    @override_settings(SCRAPER_TIMEOUT_S=5400, SCRAPER_MAX_RESULTS_PER_SOURCE=1000,
+                       SCRAPER_BROAD_MAX_RESULTS_TARGETED_SOURCES=300)
+    def test_the_two_passes_of_the_broad_collection_share_the_time(self):
+        import time
+        self.behave(items=[], run_stats=night_record())
+        deadline = time.monotonic() + 7000
+        clock = iter([time.monotonic(), time.monotonic() + 5000, time.monotonic() + 5000])
+        with mock.patch.object(scraper, "run", wraps=scraper.run) as run, \
+                mock.patch("jobs.management.commands.collecte.clock", lambda: next(clock)):
+            call_command("collecte", stdout=StringIO(), deadline=deadline)
+        timeouts = [call.kwargs["timeout_s"] for call in run.call_args_list]
+        self.assertEqual(len(timeouts), 2)
+        self.assertLessEqual(timeouts[0], 5400)
+        self.assertLess(timeouts[1], 2100)
+
+    def test_under_five_minutes_left_no_run_and_it_says_so(self):
+        output, timeouts = self.collect("collecte_ciblee", left=299)
+        self.assertEqual(timeouts, [])
+        self.assertIn("moins de 5 minutes", output)
+        self.assertFalse((self.storage / "fake-inputs.jsonl").exists())
+
+    @override_settings(SCRAPER_BROAD_MAX_RESULTS_TARGETED_SOURCES=300, SCRAPER_MAX_RESULTS_PER_SOURCE=1000)
+    def test_a_pass_left_without_time_is_skipped_the_other_still_runs(self):
+        import time
+        self.behave(items=[], run_stats=night_record())
+        deadline = time.monotonic() + 7000
+        clock = iter([time.monotonic(), time.monotonic() + 6900])
+        out = StringIO()
+        with mock.patch.object(scraper, "run", wraps=scraper.run) as run, \
+                mock.patch("jobs.management.commands.collecte.clock", lambda: next(clock)):
+            call_command("collecte", stdout=out, deadline=deadline)
+        self.assertEqual(run.call_count, 1)
+        self.assertIn("moins de 5 minutes", out.getvalue())
+
+    def test_the_setting_default(self):
+        from django.conf import settings
+        self.assertEqual(settings.SCRAPER_TARGETED_TIMEOUT_S, 1800)
