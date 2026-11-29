@@ -106,7 +106,7 @@ and everything linked to it.
 ## How it works
 
 ```mermaid
-flowchart LR
+flowchart TD
     A["26 job sites<br/>+ 1,300 career pages"] -->|04:00 collecte| B["New offers<br/>checked field by field"]
     B -->|notation, phase 1<br/>Claude Haiku| C["Short summary<br/>+ ROME job code per offer"]
     C --> D{"Hard limits<br/>applied by code"}
