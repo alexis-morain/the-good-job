@@ -534,3 +534,56 @@ class ScoringRunAdminTests(ScoringTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "nora@example.fr")
         self.assertEqual(self.client.get(reverse("admin:matching_scoringrun_add")).status_code, 403)
+
+
+class MissionTests(ScoringTestCase):
+    """A mission in the prompt (plans/2026-11-29-mode-freelance.md, decision 7)."""
+
+    def block(self, offer):
+        return dict(re.findall(r'<offre id="(\d+)">\n(.*?)\n</offre>', scoring.offers_block([offer]), re.DOTALL))["1"]
+
+    def preferences(self, hard_criteria):
+        self.count = getattr(self, "count", 0) + 1
+        profile = make_profile(f"lea{self.count}@example.fr", hard_criteria=hard_criteria)
+        found = re.search(r"<preferences>\n(.*?)\n</preferences>", scoring.profile_block(profile), re.DOTALL)
+        return found.group(1) if found else ""
+
+    def test_a_mission_offer(self):
+        block = self.block(self.offer(offer_type="mission", mission_duration="6 mois renouvelables",
+                                      intermediary="direct", daily_rate_min=Decimal("500")))
+        for line in ("Type : mission freelance", "Durée : 6 mois renouvelables", "Client : client direct",
+                     "TJM : 500 €"):
+            with self.subTest(line=line):
+                self.assertIn(line, block)
+        block = self.block(self.offer(offer_type="mission", intermediary="intermediary"))
+        self.assertIn("Client : par un intermédiaire (ESN, portage ou cabinet)", block)
+        self.assertNotIn("Durée :", block)
+
+    def test_nothing_for_a_job(self):
+        block = self.block(self.offer(offer_type="job", mission_duration="6 mois", intermediary="direct"))
+        for word in ("Type :", "Durée :", "Client :"):
+            self.assertNotIn(word, block)
+
+    def test_the_search_in_the_preferences(self):
+        text = self.preferences({"version": 1, "offer_kind": "both",
+                                 "pay": {"floor": 450, "unit": "day", "strict": False},
+                                 "mission": {"duration": "6", "intermediary": "any"}})
+        self.assertIn("Type de recherche : un poste salarié ou des missions freelance", text)
+        self.assertIn("Durée de mission souhaitée : 6 mois au moins", text)
+        self.assertIn("TJM souhaité : 450 € par jour au moins", text)
+
+    def test_a_strict_floor_or_no_duration_is_not_repeated(self):
+        text = self.preferences({"version": 1, "offer_kind": "mission",
+                                 "pay": {"floor": 450, "unit": "day", "strict": True},
+                                 "mission": {"duration": "any", "intermediary": "direct"}})
+        self.assertEqual(text, "Type de recherche : des missions freelance")
+
+    def test_nothing_for_a_salaried_search_or_broken_criteria(self):
+        for data in ({"version": 1, "offer_kind": "job"}, {"version": 1}, {"version": 1, "offer_kind": "x"},
+                     {"version": 1, "pay": {"floor": 30000, "unit": "year", "strict": False}}):
+            with self.subTest(data=data):
+                self.assertEqual(self.preferences(data), "")
+
+    def test_system_mentions_missions(self):
+        self.assertIn("mission freelance", scoring.SYSTEM)
+        self.assertNotIn("—", scoring.SYSTEM)

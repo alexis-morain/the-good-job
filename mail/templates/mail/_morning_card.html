@@ -4,7 +4,8 @@
 <p style="margin:0;font-weight:600;line-height:1.35;">{{ offer.title }}</p>
 <p style="margin:2px 0 10px;font-size:14px;color:#6b6a65;">{{ offer.employer }}{% if offer.location %}
 · {{ offer.location }}{% endif %}{% if offer.contract %}
-· {{ offer.contract }}{% endif %}</p>
+· {{ offer.contract }}{% endif %}</p>{% if offer.mission %}
+<p style="margin:-6px 0 10px;font-size:14px;">{{ offer.mission }}</p>{% endif %}
 <p style="margin:0 0 10px;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;">{{ offer.score }} sur 10</p>
 <p style="margin:0 0 10px;padding:8px 12px;background-color:#e3f0e4;border-radius:6px;font-size:14px;line-height:1.45;">
 <span style="font-size:13px;color:#245133;">Raison rédigée par IA</span><br>{{ offer.reason }}</p>

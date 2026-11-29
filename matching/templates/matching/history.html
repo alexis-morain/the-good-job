@@ -19,6 +19,8 @@
       <p class="small muted">
         {% if offer.employer %}{{ offer.employer }} · {% endif %}{% if offer.location %}{{ offer.location }} · {% endif %}{% if offer.contract %}{{ offer.contract }} · {% endif %}avis du
         {{ score.given_at|date:"j F" }}{% if score.expired %} · <strong>Offre expirée</strong>{% endif %}</p>
+      {% with details=offer.mission_details %}{% if details %}
+      <p class="small history__mission">{{ details|join:" · " }}</p>{% endif %}{% endwith %}
       <form class="history__form" method="post" action="{% url 'matching:follow' id %}">
         {% csrf_token %}<input type="hidden" name="avis" value="{{ tab }}">
         <div class="field">

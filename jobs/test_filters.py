@@ -567,3 +567,37 @@ class AbroadTests(FilterTestCase):
         self.offer(country="FR", insee=NANTES, department_code="44", region_code="52")
         self.assertEqual(self.passing(self.abroad(["BE"], cities=[("Lyon", LYON)])),
                          {lyon, self.unknown, self.belgium, self.france})
+
+
+class MissionFilterTests(FilterTestCase):
+    """Offer type and intermediary (plans/2026-11-29-mode-freelance.md, decisions 2 and 6)."""
+
+    def setUp(self):
+        super().setUp()
+        self.job = self.offer(offer_type="job")
+        self.direct = self.offer(offer_type="mission", intermediary="direct")
+        self.broker = self.offer(offer_type="mission", intermediary="intermediary")
+        self.mission = self.offer(offer_type="mission")
+        self.unknown = self.offer(offer_type="")
+
+    def test_the_offer_kind(self):
+        missions = {self.direct, self.broker, self.mission}
+        self.assertEqual(self.passing({"version": 1, "offer_kind": "job"}), {self.job, self.unknown})
+        self.assertEqual(self.passing({"version": 1, "offer_kind": "mission"}), missions | {self.unknown})
+        everything = missions | {self.job, self.unknown}
+        self.assertEqual(self.passing({"version": 1, "offer_kind": "both"}), everything)
+        self.assertEqual(self.passing({"version": 1}), everything)
+
+    def test_direct_client_only(self):
+        data = {"version": 1, "offer_kind": "both", "mission": {"duration": "6", "intermediary": "direct"}}
+        self.assertEqual(self.passing(data), {self.job, self.direct, self.mission, self.unknown})
+        data["mission"]["intermediary"] = "any"
+        self.assertIn(self.broker, self.passing(data))
+
+    def test_named_for_the_counter(self):
+        names = [f.name for f in filters._filters(
+            {"version": 1, "offer_kind": "mission", "mission": {"duration": "any", "intermediary": "direct"}})]
+        self.assertIn("le type d’offres", names)
+        self.assertIn("les intermédiaires", names)
+        names = [f.name for f in filters._filters({"version": 1, "offer_kind": "both"})]
+        self.assertNotIn("le type d’offres", names)

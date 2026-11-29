@@ -247,8 +247,10 @@ class SearchForm(CriteriaForm):
     def apply(self, saved):
         result = {**saved, "offer_kind": self.cleaned_data["offer_kind"]}
         pay = result.get("pay")
-        if pay and pay["unit"] == "day" and result["offer_kind"] not in criteria.DAY_RATE_KINDS:
-            del result["pay"]
+        if result["offer_kind"] not in criteria.DAY_RATE_KINDS:
+            if pay and pay["unit"] == "day":
+                del result["pay"]
+            result.pop("mission", None)
         return result
 
     def save(self):
@@ -469,6 +471,35 @@ class PayForm(CriteriaForm):
 
     def consequence(self, answers):
         return criteria.pay_consequence(answers.get("pay"))
+
+
+class MissionForm(CriteriaForm):
+    """The length and the intermediaries of a mission, for a person who looks for missions
+    (plans/2026-11-29-mode-freelance.md, decisions 1 and 2)."""
+
+    criteria_key = "mission"
+
+    duration = choice("Durée minimale", list(criteria.MISSION_DURATIONS.items()), "Choisissez une durée.",
+                      help_text="Compte seulement dans la note : la durée est souvent floue dans les annonces.")
+    intermediary = choice(
+        "Qui peut vous proposer la mission ?", list(criteria.INTERMEDIARIES.items()),
+        "Choisissez qui peut vous proposer la mission.",
+        help_text="Avec « Client final seulement », les missions proposées par une ESN, une société de portage ou "
+                  "un cabinet ne vous seront pas montrées. Celles dont on ne sait rien restent visibles.")
+
+    @classmethod
+    def applies(cls, profile):
+        try:
+            return criteria.normalize(profile.hard_criteria).get("offer_kind") in criteria.DAY_RATE_KINDS
+        except ValueError:
+            return False
+
+    def initial_answers(self):
+        return dict(self.saved.get("mission") or {})
+
+    def apply(self, saved):
+        return {**saved, "mission": {"duration": self.cleaned_data["duration"],
+                                     "intermediary": self.cleaned_data["intermediary"]}}
 
 
 class HoursForm(StrictAnswerForm):

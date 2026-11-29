@@ -1,6 +1,7 @@
 """« Mes offres »: the person's verdicts by tab, their application status and note (plans/2026-10-27-mes-offres-suivi.md).
 Offers are fictitious."""
 from datetime import timedelta
+from decimal import Decimal
 
 from django.test import TestCase, override_settings
 from django.utils import timezone
@@ -36,6 +37,11 @@ class HistoryTests(OfferMaker, TestCase):
 
     def save(self, offer, **data):
         return self.client.post(f"{HISTORY}{offer.pk}/", {"verdict": YES, "avis": YES, **data})
+
+    def test_a_mission_shows_its_details(self):
+        self.judged(YES, title="Mission data", offer_type="mission", daily_rate_max=Decimal("700"),
+                    mission_duration="12 mois", intermediary="direct")
+        self.assertIn("TJM 700\u00a0€ · 12 mois · Client direct", self.page())
 
     def test_each_tab_lists_its_verdicts_latest_first(self):
         old = self.judged(YES, title="Régisseuse ancienne")

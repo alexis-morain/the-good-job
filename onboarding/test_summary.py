@@ -32,8 +32,8 @@ def sentence(text, *sources):
 class SourcesTests(SummaryTestCase):
     def test_ids_and_labels_are_stable(self):
         self.assertEqual(list(summary.SOURCES), [
-            "postes", "domains", "offer_kind", "career_change", "location", "contracts", "keywords", "pay", "hours",
-            "experience", "values", "jobs", "structures", "sectors", "seek_text", "refuse_text", "cv"])
+            "postes", "domains", "offer_kind", "career_change", "location", "contracts", "keywords", "pay", "mission",
+            "hours", "experience", "values", "jobs", "structures", "sectors", "seek_text", "refuse_text", "cv"])
         self.assertEqual(summary.SCHEMA["properties"]["sentences"]["items"]["properties"]["sources"]["items"]["enum"],
                          list(summary.SOURCES))
 

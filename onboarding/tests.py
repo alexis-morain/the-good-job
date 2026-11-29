@@ -51,6 +51,7 @@ GROWTH = {
     "contrats": {"contracts": ["freelance"]},
     "mots-cles": {"include": "growth, marketing", "exclude": ""},
     "remuneration": {"floor": "450", "unit": "day", "preference": "on"},
+    "missions": {"duration": "3", "intermediary": "direct"},
     "temps": {"hours": "part_ok"},
     "experience": {"experience": "3_4"},
 }
@@ -61,6 +62,7 @@ GROWTH_CRITERIA = {
     "contracts": {"values": ["freelance"], "strict": True},
     "keywords": {"include": ["growth", "marketing"], "exclude": [], "strict": True},
     "pay": {"floor": 450, "unit": "day", "strict": False},
+    "mission": {"duration": "3", "intermediary": "direct"},
     "hours": {"value": "part_ok", "strict": True},
     "experience": {"value": "3_4", "strict": True},
 }
@@ -90,6 +92,7 @@ OTHER_FULL = {
     "contrats": {"contracts": ["cdi", "freelance"]},
     "mots-cles": {},
     "remuneration": {"floor": "500", "unit": "day"},
+    "missions": {"duration": "any", "intermediary": "any"},
     "temps": {"hours": "full"},
     "experience": {"experience": "5_9"},
     "valeurs": {"values": ["autonomy", "learning"]},
@@ -105,6 +108,7 @@ OTHER_CRITERIA = {
     "contracts": {"values": ["cdi", "freelance"], "strict": True},
     "keywords": {"include": [], "exclude": [], "strict": True},
     "pay": {"floor": 500, "unit": "day", "strict": True},
+    "mission": {"duration": "any", "intermediary": "any"},
     "hours": {"value": "full", "strict": True},
     "experience": {"value": "5_9", "strict": True},
 }
@@ -646,6 +650,46 @@ class PayScreenTests(QuestionnaireTestCase):
         html = self.html("remuneration")
         self.assertRegex(html, r'<input type="number" name="floor"[^>]*inputmode="numeric"')
         self.assertRegex(html, r'name="floor"[^>]*class="[^"]*input--short')
+
+
+class MissionScreenTests(QuestionnaireTestCase):
+    """« Quelles missions acceptez-vous ? » (plans/2026-11-29-mode-freelance.md, decisions 1 to 3)."""
+
+    def test_asked_after_the_pay_for_missions(self):
+        self.walk(GROWTH, until="remuneration")
+        self.resumes_at("missions")
+        html = self.html("missions")
+        self.assertIn("Quelles missions acceptez-vous ?", html)
+        for label in (*criteria.MISSION_DURATIONS.values(), *criteria.INTERMEDIARIES.values()):
+            self.assertIn(label, html)
+        assert_french_copy(self, html)
+        assert_unique_ids(self, html)
+
+    def test_saved(self):
+        self.walk(GROWTH, until="missions")
+        self.assertEqual(self.profile.hard_criteria["mission"], {"duration": "3", "intermediary": "direct"})
+        self.resumes_at("temps")
+
+    def test_both_answers_are_required(self):
+        self.walk(GROWTH, until="remuneration")
+        errors = self.errors("missions", {})
+        self.assertEqual(set(errors), {"duration", "intermediary"})
+
+    def test_skipped_for_salaried_posts(self):
+        self.walk(CULTURE, until="remuneration")
+        self.resumes_at("temps")
+        self.assertEqual(self.client.get(url("missions")).status_code, 302)
+
+    def test_leaving_missions_drops_the_answer(self):
+        self.walk(GROWTH)
+        self.post("recherche", {**GROWTH["recherche"], "offer_kind": "job"})
+        self.assertNotIn("mission", self.profile.hard_criteria)
+        self.post("recherche", {**GROWTH["recherche"], "offer_kind": "both"})
+        self.resumes_at("remuneration")
+
+    def test_the_answer_shows_on_the_card_of_the_exclusions(self):
+        self.walk(GROWTH, until="missions")
+        self.assertIn("3 mois au moins (préférence), client final seulement", self.html("temps"))
 
 
 class ProgressAndFileTests(QuestionnaireTestCase):

@@ -279,3 +279,37 @@ class TitleFoldedMigrationTests(MigrationTestCase):
     def test_backwards(self):
         apps = self.migrate([("jobs", "0010_zone_postal_code")])
         self.assertEqual(apps.get_model("jobs", "JobOffer").objects.count(), 1)
+
+
+TYPED = [("jobs", "0017_offer_type_backfill")]
+
+
+class OfferTypeBackfillMigrationTests(MigrationTestCase):
+    """0017: the offers already in base get their type from their contract or source (plan of 29/11, mode
+    freelance), so a person looking for missions only does not see the old salaried offers until their purge."""
+    migrate_from = [("jobs", "0016_mission")]
+    migrate_to = TYPED
+
+    def setUpBeforeMigration(self, apps):
+        Source = apps.get_model("jobs", "Source")
+        Offer = apps.get_model("jobs", "JobOffer")
+        board = Source.objects.create(name="Board", kind="actor", actor_source="board_test")
+        broker = Source.objects.get_or_create(actor_source="freelance_informatique",
+                                              defaults={"name": "FI", "kind": "actor"})[0]
+        codeur = Source.objects.get_or_create(actor_source="codeur", defaults={"name": "Codeur", "kind": "actor"})[0]
+        rows = {"cdi": (board, "CDI", ""), "free": (board, "FREELANCE", ""), "autre": (board, "AUTRE", ""),
+                "vide": (board, "", ""), "fi": (broker, "", ""), "codeur": (codeur, "", ""),
+                "deja": (board, "CDI", "mission")}
+        for key, (source, contract, kind) in rows.items():
+            Offer.objects.create(source=source, external_id=key, title=key, url=f"https://example.org/{key}",
+                                 contract_type=contract, offer_type=kind)
+
+    def test_types_are_deduced_and_existing_ones_kept(self):
+        rows = {row[0]: row[1:] for row in self.apps.get_model("jobs", "JobOffer").objects.values_list(
+            "external_id", "offer_type", "intermediary")}
+        self.assertEqual(rows, {"cdi": ("job", ""), "free": ("mission", ""), "autre": ("", ""), "vide": ("", ""),
+                                "fi": ("mission", "intermediary"), "codeur": ("mission", ""),
+                                "deja": ("mission", "")})
+
+    def test_backwards_is_a_no_op(self):
+        self.migrate(self.migrate_from)

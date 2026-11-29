@@ -17,7 +17,8 @@ def size(call):
 
 
 def summaries_answer(call):
-    return {"offres": [{"id": index, "summary": SUMMARY, "appellation": "", "rome_code": ""}
+    return {"offres": [{"id": index, "summary": SUMMARY, "appellation": "", "rome_code": "", "intermediaire": "inconnu",
+                        "duree": ""}
                        for index in range(1, size(call) + 1)]}
 
 

@@ -147,7 +147,8 @@ class DescribeTests(SimpleTestCase):
 
     def test_every_criterion_described_in_order(self):
         keys = [key for key, _, _ in criteria.describe(GROWTH_FULL)]
-        self.assertEqual(keys, ["offer_kind", "location", "contracts", "keywords", "pay", "hours", "experience"])
+        self.assertEqual(keys, ["offer_kind", "location", "contracts", "keywords", "pay", "mission", "hours",
+                                "experience"])
 
     def test_the_offer_kind_is_always_there(self):
         self.assertEqual(criteria.describe(criteria.empty())[0], ("offer_kind", "Type d’offres", "Non renseigné"))
@@ -223,3 +224,41 @@ class LocationConsequenceTests(SimpleTestCase):
         for distance in ("city", "region"):
             self.assertEqual(criteria.location_consequence(distance),
                              "Les offres dont la commune n’est pas reconnue restent visibles.")
+
+
+class MissionTests(SimpleTestCase):
+    """The conditions of a mission (plans/2026-11-29-mode-freelance.md, decision 2)."""
+
+    def rows(self, data):
+        return {key: (label, text) for key, label, text in criteria.describe(data)}
+
+    def test_round_trip(self):
+        for duration in criteria.MISSION_DURATIONS:
+            for intermediary in criteria.INTERMEDIARIES:
+                data = {"version": 1, "offer_kind": "mission",
+                        "mission": {"duration": duration, "intermediary": intermediary}}
+                with self.subTest(data=data):
+                    self.assertEqual(criteria.normalize(data), data)
+
+    def test_invalid_shapes_are_refused(self):
+        for mission in ({"duration": "12", "intermediary": "any"}, {"duration": "3", "intermediary": "esn"},
+                        {"duration": "3"}, {"intermediary": "any"}, "direct", {"duration": 3, "intermediary": "any"}):
+            with self.subTest(mission=mission), self.assertRaises(ValueError):
+                criteria.normalize({"version": 1, "mission": mission})
+
+    def test_described_after_pay_for_missions_only(self):
+        keys = [key for key, _, _ in criteria.describe({"version": 1, "offer_kind": "both"})]
+        self.assertEqual(keys, ["offer_kind", "location", "contracts", "keywords", "pay", "mission", "hours",
+                                "experience"])
+        for kind in (None, "job"):
+            data = {"version": 1, **({"offer_kind": kind} if kind else {})}
+            self.assertNotIn("mission", self.rows(data))
+
+    def test_texts(self):
+        rows = self.rows({"version": 1, "offer_kind": "mission",
+                          "mission": {"duration": "6", "intermediary": "direct"}})
+        self.assertEqual(rows["mission"], ("Missions", "6 mois au moins (préférence), client final seulement"))
+        rows = self.rows({"version": 1, "offer_kind": "mission",
+                          "mission": {"duration": "any", "intermediary": "any"}})
+        self.assertEqual(rows["mission"], ("Missions", "Toute durée, client final, ESN ou portage"))
+        self.assertEqual(self.rows({"version": 1, "offer_kind": "both"})["mission"], ("Missions", "Non renseigné"))

@@ -29,12 +29,17 @@ def read_tonight(user):
             .values_list("offers_scored", flat=True).first() or 0)
 
 
+# plans/2026-11-29-mode-freelance.md, decision 8.
+MISSION_SEPARATOR = " · "
+
+
 def card(score):
     """What the templates show of a score. The link goes to the source's page, checked http(s), never apply_url."""
     offer = score.offer
     return {"title": offer.title, "employer": offer.employer, "location": offer.location, "contract": offer.contract,
             "score": score.score, "reason": score.reason, "source": offer.source.name,
-            "attribution": offer.attribution, "link": deck.safe_link(offer.origin_url)}
+            "attribution": offer.attribution, "link": deck.safe_link(offer.origin_url),
+            "mission": MISSION_SEPARATOR.join(offer.mission_details())}
 
 
 def context(picked, read):

@@ -1,6 +1,9 @@
 """The offers of the morning mail (sub-step 6.4): matching/delivery.py. Offers are fictitious."""
 from datetime import date, timedelta
 
+from decimal import Decimal
+
+from django.template.loader import render_to_string
 from django.test import TestCase
 from django.utils import timezone
 
@@ -98,6 +101,21 @@ class ReadTonightTests(DeliveryTestCase):
 
 
 class CardTests(DeliveryTestCase):
+    def test_a_mission_in_both_mails(self):
+        self.scored(7, offer_type="mission", daily_rate_min=Decimal("650"), mission_duration="3 mois",
+                    intermediary="intermediary")
+        card = delivery.card(delivery.pick(self.user, self.now)["to_review"][0])
+        self.assertEqual(card["mission"], "TJM 650\u00a0€ · 3 mois · Par un intermédiaire")
+        for template in ("mail/_morning_card.html", "mail/_morning_card.txt"):
+            with self.subTest(template=template):
+                self.assertIn("TJM 650\u00a0€ · 3 mois · Par un intermédiaire", render_to_string(template, {"offer": card}))
+
+    def test_nothing_for_a_job(self):
+        self.scored(7, offer_type="job", daily_rate_min=Decimal("650"))
+        card = delivery.card(delivery.pick(self.user, self.now)["to_review"][0])
+        self.assertEqual(card["mission"], "")
+        self.assertNotIn("TJM", render_to_string("mail/_morning_card.txt", {"offer": card}))
+
     def test_card_carries_the_source_and_a_checked_link(self):
         self.scored(7, url="javascript:alert(1)")
         score = delivery.pick(self.user, self.now)["to_review"][0]

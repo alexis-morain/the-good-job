@@ -152,6 +152,15 @@ def _filters(criteria):
                 filters.append(CounterFilter("le lieu", place))
             if location["remote"] == "hybrid":
                 filters.append(CounterFilter("le télétravail", ~Q(remote_type=Remote.NONE)))
+    # plans/2026-11-29-mode-freelance.md, decision 6: an offer of unknown type always passes.
+    excluded_type = {"job": JobOffer.OfferType.MISSION, "mission": JobOffer.OfferType.JOB}.get(
+        criteria.get("offer_kind"))
+    if excluded_type:
+        filters.append(CounterFilter("le type d’offres", ~Q(offer_type=excluded_type)))
+    mission = criteria.get("mission")
+    if mission and mission["intermediary"] == "direct":
+        filters.append(CounterFilter("les intermédiaires", ~Q(offer_type=JobOffer.OfferType.MISSION,
+                                                              intermediary=JobOffer.Intermediary.INTERMEDIARY)))
     contracts = criteria.get("contracts")
     if contracts:
         types = [kind for value in contracts["values"] for kind in CONTRACT_TYPES[value]]

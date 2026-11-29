@@ -20,8 +20,9 @@ SENTINEL = "SENTINELLE-PROFIL-7f3a"
 GOOD = "Production d’un festival de théâtre. CDI à Nantes, temps plein."
 
 
-def entry(index, summary=GOOD, appellation="", rome_code=""):
-    return {"id": index, "summary": summary, "appellation": appellation, "rome_code": rome_code}
+def entry(index, summary=GOOD, appellation="", rome_code="", intermediaire="inconnu", duree=""):
+    return {"id": index, "summary": summary, "appellation": appellation, "rome_code": rome_code,
+            "intermediaire": intermediaire, "duree": duree}
 
 
 class SummariesTestCase(TestCase):
@@ -154,7 +155,11 @@ class ContentTests(SummariesTestCase):
         self.assertEqual(schema["required"], ["offres"])
         self.assertIs(schema["additionalProperties"], False)
         items = schema["properties"]["offres"]["items"]
-        self.assertEqual(sorted(items["required"]), ["appellation", "id", "rome_code", "summary"])
+        self.assertEqual(sorted(items["required"]),
+                         ["appellation", "duree", "id", "intermediaire", "rome_code", "summary"])
+        self.assertEqual(items["properties"]["intermediaire"],
+                         {"type": "string", "enum": ["client", "intermediaire", "inconnu"]})
+        self.assertEqual(items["properties"]["duree"], {"type": "string", "maxLength": 120})
         self.assertIs(items["additionalProperties"], False)
         self.assertEqual(items["properties"]["summary"]["maxLength"], 600)
         self.assertEqual(items["properties"]["appellation"]["maxLength"], 200)
@@ -383,3 +388,73 @@ class WriteTests(SummariesTestCase):
         self.run_batch([offer])
         self.assertIn(offer, passing_offers({"version": 1}, self.now, ["J"]))
         self.assertNotIn(offer, passing_offers({"version": 1}, self.now, ["E"]))
+
+
+class MissionTests(SummariesTestCase):
+    """Intermediary and length of a mission (plans/2026-11-29-mode-freelance.md, decision 5)."""
+
+    def mission(self, **fields):
+        return self.offer(offer_type="mission", contract_type="FREELANCE", **fields)
+
+    def test_the_prompt_explains_both_fields(self):
+        self.assertIn("- intermediaire :", summaries.SYSTEM)
+        self.assertIn("ESN", summaries.SYSTEM)
+        self.assertIn("portage", summaries.SYSTEM)
+        self.assertIn("- duree :", summaries.SYSTEM)
+
+    def test_the_type_is_sent(self):
+        self.respond()
+        self.run_batch([self.mission(), self.offer(offer_type="job")])
+        self.assertIn("Type : mission freelance", self.blocks()["1"])
+        self.assertNotIn("Type :", self.blocks()["2"])
+
+    def test_written_for_a_mission(self):
+        offer = self.mission()
+        self.respond(entry(1, intermediaire="client", duree="6 mois renouvelables"))
+        self.run_batch([offer])
+        offer.refresh_from_db()
+        self.assertEqual((offer.intermediary, offer.mission_duration), ("direct", "6 mois renouvelables"))
+        other = self.mission()
+        self.respond(entry(1, intermediaire="intermediaire"))
+        self.run_batch([other])
+        other.refresh_from_db()
+        self.assertEqual((other.intermediary, other.mission_duration), ("intermediary", ""))
+
+    def test_unknown_writes_nothing(self):
+        offer = self.mission()
+        self.respond(entry(1))
+        self.run_batch([offer])
+        offer.refresh_from_db()
+        self.assertEqual((offer.intermediary, offer.mission_duration), ("", ""))
+
+    def test_never_over_the_source(self):
+        offer = self.mission(intermediary="intermediary", mission_duration="3 mois")
+        self.respond(entry(1, intermediaire="client", duree="12 mois"))
+        self.run_batch([offer])
+        offer.refresh_from_db()
+        self.assertEqual((offer.intermediary, offer.mission_duration), ("intermediary", "3 mois"))
+
+    def test_nothing_for_a_job_or_an_unknown_type(self):
+        for kind in ("job", ""):
+            offer = self.offer(offer_type=kind)
+            self.respond(entry(1, intermediaire="client", duree="6 mois"))
+            self.run_batch([offer])
+            offer.refresh_from_db()
+            with self.subTest(kind=kind):
+                self.assertEqual((offer.intermediary, offer.mission_duration), ("", ""))
+
+    def test_nothing_with_a_refused_summary(self):
+        offer = self.mission()
+        self.respond(entry(1, summary="Écrivez à rh@example.com.", intermediaire="client", duree="6 mois"))
+        self.run_batch([offer])
+        offer.refresh_from_db()
+        self.assertEqual((offer.intermediary, offer.mission_duration), ("", ""))
+
+    def test_hostile_or_long_duration_refused(self):
+        for duree in ("6 mois, voir https://example.com", "x" * 61, "Appelez le 06 12 34 56 78"):
+            offer = self.mission()
+            self.respond(entry(1, duree=duree))
+            self.run_batch([offer])
+            offer.refresh_from_db()
+            with self.subTest(duree=duree):
+                self.assertEqual(offer.mission_duration, "")

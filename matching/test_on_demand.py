@@ -248,7 +248,7 @@ class ExecuteTests(OnDemandTestCase):
         fake.set_usage(summaries.TASK, USAGE)
         fake.set_response(summaries.TASK, lambda call: {"offres": [
             {"id": 1, "summary": "Soins dans un service de médecine.", "appellation": "Infirmière en soins généraux",
-             "rome_code": ""}]})
+             "rome_code": "", "intermediaire": "inconnu", "duree": ""}]})
         run = self.execute()
         self.assertEqual([size(call) for call in self.calls(summaries.TASK)], [1])
         nurse.refresh_from_db()

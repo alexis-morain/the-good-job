@@ -21,6 +21,9 @@ from unittest import mock
 # Playwright's sync API runs an event loop in this thread; the test still talks to the database synchronously.
 os.environ.setdefault("DJANGO_ALLOW_ASYNC_UNSAFE", "true")
 
+from decimal import Decimal  # noqa: E402
+
+from django.conf import settings  # noqa: E402
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase  # noqa: E402
 from django.core import mail as django_mail  # noqa: E402
 from django.test import override_settings  # noqa: E402
@@ -28,11 +31,13 @@ from django.utils import timezone  # noqa: E402
 from playwright.sync_api import expect, sync_playwright  # noqa: E402
 
 from accounts.models import Profile  # noqa: E402
+from accounts.testing import make_finished_profile, make_profile  # noqa: E402
 from config.testing import PLAIN_STATIC  # noqa: E402
 from jobs import summaries  # noqa: E402
 from jobs.testing import make_offer, make_source  # noqa: E402
 from llm import fake  # noqa: E402
 from matching import on_demand, scoring  # noqa: E402
+from matching.models import Feedback, Score  # noqa: E402
 from matching.testing import scores_answer, summaries_answer  # noqa: E402
 from onboarding import schedule, summary  # noqa: E402
 
@@ -345,6 +350,11 @@ class OnboardingEndToEnd(StaticLiveServerTestCase):
         page.get_by_label("Montant minimal").fill("450")
         self.check("remuneration")
         self.go_on()
+        self.screen("Quelles missions acceptez-vous ?")
+        self.pick("duration", "6")
+        self.pick("intermediary", "direct")
+        self.check("missions")
+        self.go_on()
         self.screen("Quel temps de travail ?")
         self.pick("hours", "part_ok")
         self.check("temps")
@@ -367,9 +377,61 @@ class OnboardingEndToEnd(StaticLiveServerTestCase):
         self.summary_and_end(email)
         profile = Profile.objects.get(user__email=email)
         self.assertEqual(profile.domains, ["D", "M18", "M17"])
+        self.assertEqual(profile.hard_criteria["mission"], {"duration": "6", "intermediary": "direct"})
         self.assertEqual(profile.weighted_preferences["jobs"],
                          [{"custom": "Développeuse web"}, {"custom": "Growth hacker"}])
         self.after()
+        self.report()
+
+    def signed_in(self, profile):
+        """The browser signed in as `profile`'s account, without the code journey."""
+        self.client.force_login(profile.user)
+        self.page.context.add_cookies([{"name": settings.SESSION_COOKIE_NAME,
+                                        "value": self.client.cookies[settings.SESSION_COOKIE_NAME].value,
+                                        "url": self.live_server_url}])
+
+    def test_missions_screen_and_card_at_both_widths(self):
+        """plans/2026-11-29-mode-freelance.md: the missions screen, then a mission on the sort card and in « Mes
+        offres », at both widths."""
+        criteria = {"version": 1, "offer_kind": "mission"}
+        for number, viewport in enumerate((PHONE, DESKTOP)):
+            page = self.open(viewport)
+            asking = make_profile(f"mission{number}@example.fr", domains=["M18"], hard_criteria=criteria,
+                                  onboarding_step="remuneration", onboarding_completed_at=None)
+            self.signed_in(asking)
+            page.goto(self.live_server_url + "/questionnaire/missions/")
+            self.screen("Quelles missions acceptez-vous ?")
+            self.check("missions")
+            self.go_on()
+            expect(page.locator(".error-summary")).to_be_visible()
+            self.check("missions-erreurs")
+            self.pick("duration", "3")
+            self.pick("intermediary", "any")
+            self.go_on()
+            expect(page).not_to_have_url(re.compile(r"/questionnaire/missions/$"))
+            asking.refresh_from_db()
+            self.assertEqual(asking.hard_criteria["mission"], {"duration": "3", "intermediary": "any"})
+
+            sorting = make_finished_profile(f"tri{number}@example.fr", domains=["M18"], hard_criteria=criteria)
+            source = make_source(name=f"Missions {number}", domains=["M18"])
+            offer = make_offer(source, external_id=f"m{number}", title="Mission data engineer",
+                               employer="Éditeur fictif", city="Lyon", contract_type="FREELANCE",
+                               offer_type="mission", daily_rate_min=Decimal("550"), daily_rate_max=Decimal("650"),
+                               mission_duration="6 mois renouvelables", intermediary="direct",
+                               summary="Pipelines de données pour un éditeur. Six mois à Lyon.")
+            Score.objects.create(user=sorting.user, offer=offer, score=8, category=Score.Category.TO_REVIEW,
+                                 reason="Une mission data de six mois, en client direct, comme vous le souhaitez.")
+            self.page.context.clear_cookies()
+            self.signed_in(sorting)
+            page.goto(self.live_server_url + "/tri/")
+            expect(page.locator(".sort-card__mission").first).to_have_text(
+                "TJM 550 à 650\u00a0€ · 6 mois renouvelables · Client direct")
+            self.check("tri-mission")
+            Feedback.objects.create(user=sorting.user, offer=offer, verdict=Feedback.Verdict.YES)
+            page.goto(self.live_server_url + "/mes-offres/")
+            expect(page.locator(".history__mission")).to_have_text(
+                "TJM 550 à 650\u00a0€ · 6 mois renouvelables · Client direct")
+            self.check("mes-offres-mission")
         self.report()
 
     @override_settings(DEBUG=True)

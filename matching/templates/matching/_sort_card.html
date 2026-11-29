@@ -13,6 +13,8 @@
           {% if not card.date %}hidden{% endif %}>
       {% if card.date %}publiée le {{ card.date|slice:"8:10" }}/{{ card.date|slice:"5:7" }}{% endif %}</span>
   </p>
+  <p class="sort-card__mission small" data-field="mission"
+     {% if not card.mission %}hidden{% endif %}>{{ card.mission }}</p>
   {% include "ui/_gauge.html" with score=card.score %}
   <div class="card card--green card--strip sort-card__reason" data-if="reason"
        {% if not card.reason %}hidden{% endif %}>

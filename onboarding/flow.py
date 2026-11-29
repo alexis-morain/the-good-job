@@ -68,6 +68,10 @@ STEPS = [
     Step("remuneration", EXCLUDE, "Quelle rémunération minimale ?",
          "Sert à écarter les offres trop peu payées. Celles qui n’affichent pas de salaire restent visibles.",
          forms.PayForm, 30),
+    # Only for missions (forms.MissionForm.applies).
+    Step("missions", EXCLUDE, "Quelles missions acceptez-vous ?",
+         "La durée oriente la note. Le client final seul écarte les missions proposées par un intermédiaire.",
+         forms.MissionForm, 20),
     Step("temps", EXCLUDE, "Quel temps de travail ?",
          "Sert à écarter les temps partiels, ou au contraire les temps pleins.", forms.HoursForm, 15),
     Step("experience", EXCLUDE, "Combien d’années d’expérience avez-vous ?",

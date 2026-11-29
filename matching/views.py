@@ -19,6 +19,7 @@ from django.views.decorators.http import require_http_methods, require_POST, req
 from accounts.models import Profile
 from jobs.summaries import SUMMARY_MAX
 from matching import deck, message
+from matching.delivery import MISSION_SEPARATOR
 from matching.forms import FollowForm, LearnedForm
 from matching.models import Application, Feedback, Score
 from matching.scoring import REASON_MAX
@@ -73,6 +74,7 @@ def _card(score):
         "score": score.score, "reason": clean_text(score.reason, REASON_MAX),
         "summary": clean_text(offer.summary, SUMMARY_MAX, sentences=True), "exploration": score.is_exploration,
         "source": offer.source.name, "attribution": offer.attribution, "url": deck.safe_link(offer.origin_url),
+        "mission": MISSION_SEPARATOR.join(offer.mission_details()),
     }
 
 

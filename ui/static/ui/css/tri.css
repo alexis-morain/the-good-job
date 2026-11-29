@@ -1107,6 +1107,7 @@ main:has(.sort) { overflow-x: clip; }  /* a sheet flying off must not widen the 
   content: "·" / "";  /* decorative: not read out */
   margin-right: var(--space-2);
 }
+.sort-card .sort-card__mission { margin-top: var(--space-1); font-variant-numeric: tabular-nums; }
 .sort-card .gauge { display: flex; }
 .sort-card__reason { display: grid; gap: var(--space-1); }
 .sort-card__source, .sort-card__attribution { font-size: var(--size-xs); }
@@ -1198,6 +1199,7 @@ main:has(.sort) { overflow-x: clip; }  /* a sheet flying off must not widen the 
 .history__tabs { margin-bottom: var(--space-5); }
 .history__list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-5); }
 .history__title { font-size: var(--size-l, 1.25rem); margin: 0 0 var(--space-2); }
+.history__mission { margin-top: var(--space-1); font-variant-numeric: tabular-nums; }
 .history__form { display: grid; gap: var(--space-3); margin-top: var(--space-4); }
 .history__form .field + .field { margin-top: 0; }
 .history__form textarea { min-height: 4rem; }

@@ -19,6 +19,8 @@ Schema, version 1. A missing key means the criterion was not answered ("Non rens
      "pay": {"floor": int | None,                     # None: no floor, nothing excluded for pay
              "unit": "year" | "month" | "day",        # gross per year or month, day rate for missions
              "strict": bool},
+     "mission": {"duration": "any" | "3" | "6",      # minimum length in months, always a preference
+                 "intermediary": "any" | "direct"},  # "direct": offers known to come through an ESN are excluded
      "hours": {"value": "full" | "part_ok" | "part_only", "strict": bool},
      "experience": {"value": "lt1" | "1_2" | "3_4" | "5_9" | "10_plus", "strict": bool}}
 
@@ -70,8 +72,12 @@ DEFAULT_CONTRACTS = {"job": {"cdi", "cdd"}, "mission": {"freelance"}, "both": {"
 # Added for the culture niche when the person looks for salaried posts.
 CULTURE_CONTRACTS = {"cdd_projet", "fonction_publique"}
 
-# Offer kinds that open the day rate (TJM) unit.
+# Offer kinds that open the day rate (TJM) unit and the missions screen.
 DAY_RATE_KINDS = {"mission", "both"}
+# The missions screen (plans/2026-11-29-mode-freelance.md, decision 2).
+MISSION_DURATIONS = {"any": "Peu importe", "3": "3 mois au moins", "6": "6 mois au moins"}
+INTERMEDIARIES = {"any": "Client final, ESN ou portage", "direct": "Client final seulement"}
+_DURATION_TEXT = {"any": "Toute durée", "3": "3 mois au moins (préférence)", "6": "6 mois au moins (préférence)"}
 
 NOT_ANSWERED = "Non renseigné"
 PREFERENCE_SUFFIX = " (préférence)"
@@ -138,9 +144,10 @@ def normalize(data):
     data = data or {}
     _require(isinstance(data, dict), "criteria must be an object")
     _require(data.get("version", VERSION) == VERSION, "unsupported criteria version")
-    unknown = set(data) - {"version", "offer_kind", "location", "contracts", "keywords", "pay", "hours", "experience"}
+    unknown = set(data) - {"version", "offer_kind", "location", "contracts", "keywords", "pay", "mission", "hours",
+                           "experience"}
     _require(not unknown, f"unknown keys {sorted(unknown)}")
-    for key in ("location", "contracts", "keywords", "pay", "hours", "experience"):
+    for key in ("location", "contracts", "keywords", "pay", "mission", "hours", "experience"):
         _require(isinstance(data.get(key, {}), dict), f"{key} must be an object")
     result = empty()
     if "offer_kind" in data:
@@ -178,6 +185,10 @@ def normalize(data):
                  "pay floor must be a positive integer or null")
         result["pay"] = {"floor": floor, "unit": _one_of(pay.get("unit"), PAY_UNITS, "unit"),
                          "strict": _strict(pay.get("strict"))}
+    if "mission" in data:
+        mission = data["mission"]
+        result["mission"] = {"duration": _one_of(mission.get("duration"), MISSION_DURATIONS, "duration"),
+                             "intermediary": _one_of(mission.get("intermediary"), INTERMEDIARIES, "intermediary")}
     for key, allowed in (("hours", HOURS), ("experience", EXPERIENCE)):
         if key in data:
             result[key] = {"value": _one_of(data[key].get("value"), allowed, key),
@@ -233,8 +244,13 @@ def _keywords_text(keywords):
     return text[:1].upper() + text[1:] if text else "Aucun"
 
 
+def _mission_text(mission):
+    return f"{_DURATION_TEXT[mission['duration']]}, {_lower_first(INTERMEDIARIES[mission['intermediary']])}"
+
+
 def describe(criteria):
-    """Rows (key, label, text) for the offer kind and every criterion, in screen order."""
+    """Rows (key, label, text) for the offer kind and every criterion, in screen order. The missions row only for
+    a person who looks for missions."""
     kind = criteria.get("offer_kind")
     rows = [("offer_kind", "Type d’offres", _OFFER_KIND_TEXT[kind] if kind else NOT_ANSWERED)]
     texts = {
@@ -242,6 +258,7 @@ def describe(criteria):
         "contracts": ("Contrats", lambda c: ", ".join(CONTRACTS[v] for v in c["values"])),
         "keywords": ("Mots-clés du titre", _keywords_text),
         "pay": ("Rémunération", _pay_text),
+        **({"mission": ("Missions", _mission_text)} if kind in DAY_RATE_KINDS else {}),
         "hours": ("Temps de travail", lambda c: HOURS[c["value"]]),
         "experience": ("Expérience", lambda c: EXPERIENCE[c["value"]]),
     }

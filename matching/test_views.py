@@ -1,6 +1,7 @@
 """The sort page and its two POST (sub-step 6.1): matching/views.py. Contract: the design plan
 and its « Exigences de security-review ». Offers are fictitious."""
 import json
+from decimal import Decimal
 import re
 from datetime import timedelta
 from unittest import mock
@@ -25,7 +26,7 @@ EMPTY = "Tout est trié. Les prochaines offres arrivent avec le mail de demain m
 VERDICTS_COUNT = "Vos avis comptent dès la nuit prochaine : les offres de demain en tiennent compte."
 YES, NO, MAYBE = Feedback.Verdict.YES, Feedback.Verdict.NO, Feedback.Verdict.MAYBE
 CARD_KEYS = {"id", "title", "employer", "location", "contract", "date", "score", "reason", "summary", "exploration",
-             "source", "attribution", "url"}
+             "source", "attribution", "url", "mission"}
 
 
 @override_settings(STORAGES=PLAIN_STATIC)
@@ -384,6 +385,16 @@ class PageTests(SortTestCase):
         self.assertEqual({k: card[k] for k in ("title", "score", "summary", "exploration", "source", "attribution")},
                          {"title": "Offre 0", "score": 8, "summary": "Un poste de régie. Trois mois.",
                           "exploration": False, "source": "Source fictive", "attribution": ATTRIBUTION})
+
+    def test_a_mission_shows_its_rate_length_and_client(self):
+        mission = self.scored(offer_type="mission", daily_rate_min=Decimal("500"), mission_duration="6 mois",
+                              intermediary="direct")
+        job = self.scored(offer_type="job", daily_rate_min=Decimal("500"))
+        response = self.client.get(SORT)
+        cards = {card["id"]: card for card in self.cards(response)}
+        self.assertEqual(cards[mission.pk]["mission"], "TJM 500\u00a0€ · 6 mois · Client direct")
+        self.assertEqual(cards[job.pk]["mission"], "")
+        self.assertContains(response, 'data-field="mission"')
 
     def test_cards_never_hold_what_must_stay_private(self):
         self.scored(full_text="TEXTE-COMPLET-SECRET", rome_code="L1234", apply_url="https://postuler.example.fr/x")

@@ -10,6 +10,13 @@ FULL_TEXT_DAYS = 7
 OFFER_DAYS = 45
 
 
+def _amount_text(value):
+    """1200.00 as « 1 200 » (narrow no-break space), 450.50 as « 450,50 »."""
+    whole, cents = f"{value:,.2f}".split(".")
+    whole = whole.replace(",", " ")
+    return whole if cents == "00" else f"{whole},{cents}"
+
+
 class Source(models.Model):
     class Kind(models.TextChoices):
         MODULE = "module", "Module maison"
@@ -115,6 +122,15 @@ class JobOffer(models.Model):
         DAY = "day", "par jour"
         HOUR = "hour", "de l’heure"
 
+    # plans/2026-11-29-mode-freelance.md, decision 4: "" is unknown, and an unknown value never excludes an offer.
+    class OfferType(models.TextChoices):
+        JOB = "job", "Poste salarié"
+        MISSION = "mission", "Mission freelance"
+
+    class Intermediary(models.TextChoices):
+        DIRECT = "direct", "Client direct"
+        INTERMEDIARY = "intermediary", "Par un intermédiaire"
+
     source = models.ForeignKey(Source, on_delete=models.CASCADE, related_name="offers", verbose_name="source")
     external_id = models.CharField("identifiant externe", max_length=255)
     title = models.CharField("titre", max_length=300)
@@ -157,6 +173,14 @@ class JobOffer(models.Model):
     salary_period = models.CharField("période du salaire", max_length=10, choices=SalaryPeriod, blank=True)
     daily_rate_min = models.DecimalField("TJM minimum", max_digits=12, decimal_places=2, null=True, blank=True)
     daily_rate_max = models.DecimalField("TJM maximum", max_digits=12, decimal_places=2, null=True, blank=True)
+    # A mission when the actor files the source as freelance or the contract is FREELANCE, a job for a salaried
+    # contract, "" otherwise (jobs/collect.py).
+    offer_type = models.CharField("type d’offre", max_length=10, choices=OfferType, blank=True)
+    # Of a mission: the source's « Durée : … » line, else the pre-pass's; free text.
+    mission_duration = models.CharField("durée de la mission", max_length=60, blank=True)
+    # Of a mission: the broker sources, else the pre-pass (jobs/summaries.py).
+    intermediary = models.CharField("client direct ou intermédiaire", max_length=12, choices=Intermediary,
+                                    blank=True)
     # Attribution some sources require next to their offers.
     source_license = models.CharField("licence de la source", max_length=300, blank=True)
     language = models.CharField("langue", max_length=2, blank=True)  # ISO 639-1
@@ -179,6 +203,28 @@ class JobOffer(models.Model):
 
     def __str__(self):
         return f"{self.title} ({self.employer})"
+
+    @property
+    def is_mission(self):
+        return self.offer_type == self.OfferType.MISSION
+
+    def mission_details(self):
+        """What a person reads of a mission, in order: its day rate, length and intermediary when known; [] for an
+        offer that is not a mission."""
+        if not self.is_mission:
+            return []
+        details = []
+        low, high = self.daily_rate_min, self.daily_rate_max
+        if low is not None or high is not None:
+            sign = "€" if self.salary_currency in ("", "EUR") else self.salary_currency
+            amounts = [_amount_text(value) for value in (low, high) if value is not None]
+            text = " à ".join(dict.fromkeys(amounts))
+            details.append(f"TJM {text} {sign}")
+        if self.mission_duration:
+            details.append(self.mission_duration)
+        if self.intermediary:
+            details.append(self.get_intermediary_display())
+        return details
 
     @property
     def origin_url(self):

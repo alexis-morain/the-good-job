@@ -571,3 +571,68 @@ class WttjProfessionsTests(TestCase):
         make_profile("a@example.fr", domains=["ZZ"])
         make_profile("b@example.fr", domains=[])
         self.assertEqual(collect.wttj_professions(Profile.objects.all()), [])
+
+
+class MissionFieldsTests(SourcesMixin, TestCase):
+    """Type, length and intermediary of an offer (plans/2026-11-29-mode-freelance.md, decision 4)."""
+
+    def parse(self, **fields):
+        return collect.parse_item(item(**fields), self.sources).offer
+
+    def test_offer_type(self):
+        cases = [({"source": "collective", "source_type": "freelance", "contract_type": None}, "mission"),
+                 ({"contract_type": "FREELANCE"}, "mission"),
+                 ({"contract_type": "CDI"}, "job"),
+                 ({"contract_type": "STAGE"}, "job"),
+                 ({"contract_type": "AUTRE"}, ""),
+                 ({"contract_type": None}, ""),
+                 ({"contract_type": None, "source_type": ["freelance"]}, "")]
+        for fields, expected in cases:
+            with self.subTest(fields=fields):
+                self.assertEqual(self.parse(**fields).offer_type, expected)
+
+    def test_duration_read_in_the_first_line_the_actor_writes(self):
+        offer = self.parse(source="free_work", source_type="freelance",
+                           description="Durée : 6 mois.\nMission de data engineer chez un éditeur.")
+        self.assertEqual(offer.mission_duration, "6 mois")
+        offer = self.parse(source="free_work", source_type="freelance", description="Durée : 3 Mois renouvelables.")
+        self.assertEqual(offer.mission_duration, "3 Mois renouvelables")
+
+    def test_no_duration_elsewhere(self):
+        for description in ("Mission longue. Durée : 6 mois.", "", None, "Durée : " + "x" * 200 + "."):
+            with self.subTest(description=description):
+                offer = self.parse(source="collective", source_type="freelance", description=description)
+                self.assertEqual(offer.mission_duration, "")
+        offer = self.parse(description="Durée : 6 mois.\nCDI.")  # not a mission
+        self.assertEqual(offer.mission_duration, "")
+
+    def test_duration_is_cleaned(self):
+        offer = self.parse(source="free_work", source_type="freelance", description="Durée : 6​ mois\x07.")
+        self.assertEqual(offer.mission_duration, "6 mois")
+
+    def test_the_broker_site_is_an_intermediary(self):
+        offer = self.parse(source="freelance_informatique", source_type="freelance", contract_type="FREELANCE")
+        self.assertEqual(offer.intermediary, JobOffer.Intermediary.INTERMEDIARY)
+        self.assertEqual(self.parse(source="collective", source_type="freelance").intermediary, "")
+        self.assertEqual(self.parse(source="freelance_informatique", contract_type="CDI").intermediary, "")
+
+
+class MissionDetailsTests(SimpleTestCase):
+    def test_details_of_a_mission(self):
+        offer = JobOffer(offer_type="mission", daily_rate_min=Decimal("500"), daily_rate_max=Decimal("600"),
+                         mission_duration="6 mois", intermediary="direct")
+        self.assertEqual(offer.mission_details(), ["TJM 500 à 600 €", "6 mois", "Client direct"])
+        offer = JobOffer(offer_type="mission", daily_rate_max=Decimal("450.50"), intermediary="intermediary")
+        self.assertEqual(offer.mission_details(), ["TJM 450,50 €", "Par un intermédiaire"])
+        offer = JobOffer(offer_type="mission", daily_rate_min=Decimal("1200"), daily_rate_max=Decimal("1200"))
+        self.assertEqual(offer.mission_details(), ["TJM 1 200 €"])
+        self.assertEqual(JobOffer(offer_type="mission").mission_details(), [])
+
+    def test_nothing_for_a_job(self):
+        for kind in ("job", ""):
+            offer = JobOffer(offer_type=kind, daily_rate_min=Decimal("500"), mission_duration="6 mois")
+            self.assertEqual(offer.mission_details(), [])
+
+    def test_a_rate_in_another_currency_names_it(self):
+        offer = JobOffer(offer_type="mission", daily_rate_min=Decimal("700"), salary_currency="CHF")
+        self.assertEqual(offer.mission_details(), ["TJM 700\u00a0CHF"])

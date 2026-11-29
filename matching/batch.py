@@ -23,13 +23,15 @@ def defused_line(text, pattern):
 
 
 def offer_header(offer, pattern):
-    """Title, employer, place and contract of `offer`, one line each, defused; no line for a missing field."""
+    """Title, employer, place, contract and, for a mission, its type, one line each, defused; no line for a missing
+    field."""
     place = [offer.city, offer.department]
     if offer.remote_type == JobOffer.Remote.FULL:
         place.append("télétravail complet")
     fields = (("Titre", offer.title), ("Employeur", offer.employer),
               ("Lieu", ", ".join(part for part in place if part)),
-              ("Contrat", offer.contract or offer.get_contract_type_display()))
+              ("Contrat", offer.contract or offer.get_contract_type_display()),
+              ("Type", "mission freelance" if offer.is_mission else ""))
     lines = []
     for label, text in fields:
         if value := defused_line(text, pattern):

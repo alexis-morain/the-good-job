@@ -61,6 +61,10 @@ _SPACING = re.compile(r"[\t\n\v\f\r\x85]")  # control characters that separate w
 _CURRENCY = re.compile(r"[A-Z]{3}")
 _LETTER = re.compile(r"[^\W\d_]")
 _VALIDATE_URL = URLValidator(schemes=["http", "https"])
+_DURATION = re.compile(r"Durée : (.+?)\.?\s*$")
+# Sources whose missions always come through a broker: Freelance-Informatique hides the client and names the firm
+# that posts (its sheet in the actor).
+BROKER_SOURCES = {"freelance_informatique"}
 
 
 def _max_length(name):
@@ -218,6 +222,26 @@ def requested_sources(sources):
                   key=lambda source: source.actor_source)
 
 
+def _offer_type(source_type, contract_type):
+    """plans/2026-11-29-mode-freelance.md, decision 4: a mission for a freelance source or contract, a job for a
+    salaried contract, "" when nothing says."""
+    if source_type == "freelance" or contract_type == JobOffer.Contract.FREELANCE:
+        return JobOffer.OfferType.MISSION
+    if contract_type and contract_type not in (JobOffer.Contract.AUTRE,):
+        return JobOffer.OfferType.JOB
+    return ""
+
+
+def _mission_duration(full_text):
+    """The length the actor writes as the first line of a mission's text (« Durée : 6 mois. »), "" otherwise or when
+    it does not fit its column."""
+    match = _DURATION.match(full_text.split("\n", 1)[0])
+    if not match:
+        return ""
+    duration = _text(match.group(1))
+    return duration if len(duration) <= _max_length("mission_duration") else ""
+
+
 def parse_item(item, sources):
     """The unsaved offer of an item of the actor's dataset, or the reason it is rejected."""
     source_key = _text(item.get("source"), Source._meta.get_field("actor_source").max_length)
@@ -258,6 +282,8 @@ def parse_item(item, sources):
     place = geo.place_for(location, city, postal_code, department_code, region) if country in ("", "FR") \
         else geo.Place("", "", "", "")
     contract_type = _choice(item.get("contract_type"), JobOffer.Contract)
+    offer_type = _offer_type(item.get("source_type"), contract_type)
+    full_text = _text(item.get("description"), MAX_FULL_TEXT, multiline=True)
     part_time = item.get("part_time")
     offer = JobOffer(
         source=source, external_id=external_id, title=title, title_folded=fold_title(title), employer=employer,
@@ -265,7 +291,11 @@ def parse_item(item, sources):
         contract=JobOffer.Contract(contract_type).label if contract_type else "", contract_type=contract_type,
         published_at=_date(item.get("posted_at")), expires_at=_date(item.get("expires_at")),
         url=url, apply_url=_url(item.get("apply_url")),
-        full_text=_text(item.get("description"), MAX_FULL_TEXT, multiline=True),
+        full_text=full_text,
+        offer_type=offer_type,
+        mission_duration=_mission_duration(full_text) if offer_type == JobOffer.OfferType.MISSION else "",
+        intermediary=JobOffer.Intermediary.INTERMEDIARY
+        if offer_type == JobOffer.OfferType.MISSION and source_key in BROKER_SOURCES else "",
         city=city, postal_code=postal_code, insee=place.insee, zone_postal_code=place.zone_postal_code,
         department_code=place.department,
         department=_text(item.get("location_department"), _max_length("department")),

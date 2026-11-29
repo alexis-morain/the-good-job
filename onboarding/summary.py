@@ -62,6 +62,7 @@ SOURCES = {
     "contracts": "Contrats",
     "keywords": "Mots-clés du titre",
     "pay": "Rémunération",
+    "mission": "Missions",
     "hours": "Temps de travail",
     "experience": "Expérience",
     "values": "Ce qui compte",

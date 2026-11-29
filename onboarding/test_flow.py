@@ -3,8 +3,8 @@ from django.test import SimpleTestCase
 from accounts.models import Profile
 from onboarding import flow
 
-SLUGS = ["recherche", "lieu", "contrats", "mots-cles", "remuneration", "temps", "experience", "valeurs", "metiers",
-         "structures", "mots", "cv", "synthese"]
+SLUGS = ["recherche", "lieu", "contrats", "mots-cles", "remuneration", "missions", "temps", "experience", "valeurs",
+         "metiers", "structures", "mots", "cv", "synthese"]
 
 
 def profile_at(slug, career_change=False, jobs=None):
@@ -17,7 +17,7 @@ class FlowTests(SimpleTestCase):
         self.assertEqual([step.slug for step in flow.STEPS], SLUGS)
         self.assertIsNone(flow.STEPS[0].block)
         self.assertEqual([step.block.slug for step in flow.STEPS[1:-1]],
-                         ["exclude"] * 6 + ["prefer"] * 3 + ["words"] * 2)
+                         ["exclude"] * 7 + ["prefer"] * 3 + ["words"] * 2)
         self.assertIsNone(flow.STEPS[-1].block)  # the summary, outside the blocks
 
     def test_blocks_are_described_once(self):
@@ -76,7 +76,7 @@ class FlowTests(SimpleTestCase):
 
     def test_minutes_left_counts_the_current_screen_and_rounds_up(self):
         profile = profile_at("")
-        total = sum(step.seconds for step in flow.STEPS if step.slug != "metiers")
+        total = sum(step.seconds for step in flow.STEPS if step.slug not in ("metiers", "missions"))
         self.assertEqual(flow.minutes_left("recherche", profile), -(-total // 60))
         self.assertEqual(flow.minutes_left("recherche", profile_at("", jobs=["mediation"])),
                          -(-(total + 30) // 60))
@@ -86,8 +86,15 @@ class FlowTests(SimpleTestCase):
         self.assertEqual(flow.minutes_left("mots", profile), 3)
 
     def test_time_of_the_new_screens(self):
-        self.assertEqual({step.slug: step.seconds for step in flow.STEPS[7:]},
+        self.assertEqual({step.slug: step.seconds for step in flow.STEPS[8:]},
                          {"valeurs": 20, "metiers": 30, "structures": 30, "mots": 60, "cv": 60, "synthese": 30})
+
+    def test_the_missions_screen_only_for_missions(self):
+        for kind, asked in ((None, False), ("job", False), ("mission", True), ("both", True)):
+            profile = profile_at("remuneration")
+            profile.hard_criteria = {"version": 1, **({"offer_kind": kind} if kind else {})}
+            with self.subTest(kind=kind):
+                self.assertEqual(flow.next_step(profile).slug, "missions" if asked else "temps")
 
     def test_time_of_the_search_screen(self):
         self.assertEqual(flow.get_step("recherche").seconds, 45)
