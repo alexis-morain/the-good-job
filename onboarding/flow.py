@@ -59,40 +59,27 @@ STEPS = [
     Step("recherche", None, "Quel poste cherchez-vous ?",
          "Oriente tout le reste : les offres lues chaque nuit et les questions suivantes.", forms.SearchForm, 45),
     Step("lieu", EXCLUDE, "Où voulez-vous travailler ?",
-         "Sert à écarter les offres trop loin de chez vous.", forms.LocationForm, 45),
-    Step("contrats", EXCLUDE, "Quels contrats acceptez-vous ?",
-         "Les autres contrats ne vous seront pas montrés.", forms.ContractsForm, 20),
-    Step("mots-cles", EXCLUDE, "Des mots à exiger ou à écarter dans le titre ?",
-         "Facultatif. Ce filtre lit le titre des offres seulement, sans tenir compte des accents ni des majuscules.",
-         forms.KeywordsForm, 20),
-    Step("remuneration", EXCLUDE, "Quelle rémunération minimale ?",
-         "Sert à écarter les offres trop peu payées. Celles qui n’affichent pas de salaire restent visibles.",
-         forms.PayForm, 30),
+         "Sert à écarter les offres trop loin de chez vous.", forms.LocationForm, 35),
+    Step("conditions", EXCLUDE, "Contrat, temps de travail et salaire",
+         "Les offres qui ne correspondent pas ne vous seront pas montrées.", forms.ConditionsForm, 40),
     # Only for missions (forms.MissionForm.applies).
     Step("missions", EXCLUDE, "Quelles missions acceptez-vous ?",
          "La durée oriente la note. Le client final seul écarte les missions proposées par un intermédiaire.",
          forms.MissionForm, 20),
-    Step("temps", EXCLUDE, "Quel temps de travail ?",
-         "Sert à écarter les temps partiels, ou au contraire les temps pleins.", forms.HoursForm, 15),
-    Step("experience", EXCLUDE, "Combien d’années d’expérience avez-vous ?",
-         "Sert à écarter les postes de direction ou ceux qui demandent bien plus d’expérience "
-         "que vous n’en avez.", forms.ExperienceForm, 15),
-    Step("valeurs", PREFER, "Ce qui compte le plus dans votre prochain poste",
-         "Règle le ton de la notation. Ne retire aucune offre.", forms.ValuesForm, 20),
     # Only for the accounts that picked job chips before the postes were typed (forms.JobsForm.applies).
     Step("metiers", PREFER, "Les métiers que vous visez",
          "Les offres de ces métiers remontent en tête.", forms.JobsForm, 30,
          career_change_title="Les métiers qui vous attirent, même sans expérience directe",
-         career_change_why="Je garderai aussi une ou deux offres d’exploration par mail."),
+         career_change_why="Les offres de ces métiers remontent en tête."),
     # `answered` reads the structures only: an account from before the sectors keeps its place ("Non renseigné").
-    Step("structures", PREFER, "Où aimeriez-vous travailler ?",
-         "Ces préférences font monter la note des offres qui y correspondent. Elles n’en écartent aucune.",
-         forms.StructuresForm, 30),
+    Step("preferences", PREFER, "Ce qui compte pour vous",
+         "Facultatif. Ces préférences font monter la note des offres qui y correspondent. Elles n’en écartent aucune.",
+         forms.PreferencesForm, 25),
     Step("mots", WORDS, "En vos mots",
          "Facultatif, mais c’est ce qui affine le plus la notation. Écrivez comme vous le diriez à quelqu’un.",
-         forms.WordsForm, 60),
+         forms.WordsForm, 45),
     Step("cv", WORDS, "Votre CV (facultatif)",
-         "Aide à repérer les compétences transférables, utile en reconversion.", forms.CVScreen, 60),
+         "Aide à repérer les compétences transférables, utile en reconversion.", forms.CVScreen, 20),
     # After the three blocks, outside them.
     Step("synthese", None, "Voici ce que j’ai compris",
          "Relisez avant le premier tri : vos filtres écartent des offres, la synthèse oriente leur note.",
@@ -105,6 +92,11 @@ RETURNS = {"synthese": ("onboarding:summary", "Retour à la synthèse"),
            "ma-recherche": ("onboarding:my_search", "Retour à «\u00a0Ma recherche\u00a0»")}
 MY_SEARCH = "ma-recherche"
 _INDEX = {step.slug: index for index, step in enumerate(STEPS)}
+# Screens removed by the plan of 01/12 and the screen that took their question over (decision D4). A profile saved at
+# a removed screen resumes at the replacing one; its URL redirects there. Nothing saved is touched.
+REPLACED = {"contrats": "conditions", "temps": "conditions", "remuneration": "conditions",
+            "valeurs": "preferences", "structures": "preferences", "experience": "preferences",
+            "mots-cles": "recherche"}
 
 
 def get_step(slug):
@@ -112,8 +104,12 @@ def get_step(slug):
 
 
 def _last_index(profile):
-    """Index of the furthest validated screen, -1 when none is."""
-    return _INDEX.get(profile.onboarding_step, -1)
+    """Index of the furthest validated screen, -1 when none is. A removed screen counts as validated up to the one
+    before its replacement, which is asked again with the answers already saved."""
+    slug = profile.onboarding_step
+    if slug in REPLACED:
+        return _INDEX[REPLACED[slug]] - 1
+    return _INDEX.get(slug, -1)
 
 
 def _applies(step, profile):
@@ -185,13 +181,14 @@ def is_further(slug, profile):
     return _INDEX[slug] > _last_index(profile)
 
 
-def ends_block(step):
-    later = following_step(step.slug)
+def ends_block(step, profile=None):
+    """Whether `step` is the last screen of its block, for this person when given (a screen not asked is skipped)."""
+    later = following_step(step.slug, profile)
     return step.block is not None and (later is None or later.block != step.block)
 
 
 def block_done(block, profile):
-    steps = [step for step in STEPS if step.block == block]
+    steps = [step for step in STEPS if step.block == block and _applies(step, profile)]
     return bool(steps) and _INDEX[steps[-1].slug] <= _last_index(profile)
 
 
@@ -221,13 +218,15 @@ def resume_url(profile):
 
 
 def edit_screen(key):
-    """The screen that edits an answer (an id of summary.SOURCES, see Screen.edit_keys())."""
-    return next(step for step in STEPS if key in step.form_class.edit_keys())
+    """The screen that edits an answer (an id of summary.SOURCES, see Screen.edit_keys()), None for an answer kept
+    without a screen any more (the years of experience, plan of 01/12, D3)."""
+    return next((step for step in STEPS if key in step.form_class.edit_keys()), None)
 
 
 def card_block(key):
     """The block whose card shows an answer: the search screen's answers sit with the exclusions."""
-    return edit_screen(key).block or EXCLUDE
+    screen = edit_screen(key)
+    return (screen.block if screen else None) or EXCLUDE
 
 
 def return_url(value):

@@ -48,7 +48,6 @@ class SourcesTests(SummaryTestCase):
             "keywords": "Écartés : stage",
             "pay": "24\u202f000\u00a0€ brut par an au moins",
             "hours": "Temps plein",
-            "experience": "1 à 2 ans (préférence)",
             "values": "Le sens du travail, l’équipe",
             "structures": "Association et ESS, culture",
             "sectors": "Culture et médias",
@@ -401,17 +400,16 @@ class SummaryScreenTests(SummaryTestCase):
              "/questionnaire/recherche/?retour=synthese", "familles de métiers"),
             ("Type d’offres", "Postes salariés", "/questionnaire/recherche/?retour=synthese", "type d’offres"),
             ("Où", "Lyon, jusqu’à 30 km, télétravail : hybride", "/questionnaire/lieu/?retour=synthese", "lieu"),
-            ("Contrats", "CDI, CDD", "/questionnaire/contrats/?retour=synthese", "contrats"),
-            ("Mots-clés du titre", "Écartés : stage", "/questionnaire/mots-cles/?retour=synthese",
+            ("Contrats", "CDI, CDD", "/questionnaire/conditions/?retour=synthese", "contrats"),
+            ("Mots-clés du titre", "Écartés : stage", "/questionnaire/recherche/?retour=synthese",
              "mots-clés du titre"),
-            ("Rémunération", "24\u202f000\u00a0€ brut par an au moins", "/questionnaire/remuneration/?retour=synthese",
+            ("Rémunération", "24\u202f000\u00a0€ brut par an au moins", "/questionnaire/conditions/?retour=synthese",
              "rémunération"),
-            ("Temps de travail", "Temps plein", "/questionnaire/temps/?retour=synthese", "temps de travail"),
-            ("Expérience", "1 à 2 ans (préférence)", "/questionnaire/experience/?retour=synthese", "expérience"),
+            ("Temps de travail", "Temps plein", "/questionnaire/conditions/?retour=synthese", "temps de travail"),
         ])
         blue = self.card(html, "blue")
         self.assertNotIn("/questionnaire/metiers/", blue)  # no job chips: the postes are on the pink card
-        self.assertIn('href="/questionnaire/structures/?retour=synthese">Modifier<span class="visually-hidden"> '
+        self.assertIn('href="/questionnaire/preferences/?retour=synthese">Modifier<span class="visually-hidden"> '
                       'structures</span>', blue)
         self.assertIn('href="/questionnaire/cv/?retour=synthese">Modifier<span class="visually-hidden"> '
                       'CV</span>', self.card(html, "yellow"))
@@ -536,7 +534,7 @@ class ReturnTests(SummaryTestCase):
                 html = self.page(url("lieu") + f"?retour={value}")
                 self.assertIn('action="/questionnaire/lieu/"', html)
                 response = self.client.post(url("lieu") + f"?retour={value}", CULTURE["lieu"])
-                self.assertRedirects(response, url("contrats"), fetch_redirect_response=False)
+                self.assertRedirects(response, url("conditions"), fetch_redirect_response=False)
 
     def test_the_cv_screen_carries_the_return_through_its_forms(self):
         html = self.page(url("cv") + "?retour=synthese")
@@ -549,7 +547,7 @@ class ReturnTests(SummaryTestCase):
 
     def test_new_postes_from_the_summary_come_back_to_it(self):
         response = self.client.post(url("recherche") + "?retour=synthese",
-                                    {**GROWTH_FULL["recherche"], "offer_kind": "job", "career_change": "no"})
+                                    {**GROWTH_FULL["recherche"], "offer_kind": "job"})
         self.assertRedirects(response, SUMMARY, fetch_redirect_response=False)
         self.assertEqual(self.client.get(SUMMARY).status_code, 200)
 
@@ -560,15 +558,15 @@ class StaleTests(SummaryTestCase):
         self.ready()
 
     def test_block_1_edits_leave_the_summary_alone(self):
-        self.client.post(url("temps") + "?retour=synthese", {"hours": "part_ok"})
+        self.client.post(url("conditions") + "?retour=synthese", {**CULTURE_FULL["conditions"], "hours": "part_ok"})
         self.assertEqual(self.profile.summary_status, SummaryStatus.READY)
 
     def test_an_unchanged_block_2_screen_leaves_it_ready(self):
-        self.client.post(url("valeurs") + "?retour=synthese", CULTURE_FULL["valeurs"])
+        self.client.post(url("preferences") + "?retour=synthese", CULTURE_FULL["preferences"])
         self.assertEqual(self.profile.summary_status, SummaryStatus.READY)
 
     def test_block_2_and_3_edits_make_it_stale(self):
-        for slug, data in (("valeurs", {"values": ["learning"]}),
+        for slug, data in (("preferences", {"values": ["learning"]}),
                            ("mots", {"seek_text": "Autre chose.", "refuse_text": ""})):
             with self.subTest(slug=slug):
                 self.update(summary_status=SummaryStatus.READY)
@@ -587,7 +585,7 @@ class StaleTests(SummaryTestCase):
         self.assertEqual(self.profile.summary_status, SummaryStatus.STALE)
 
     def test_stale_before_validation_writes_a_new_one(self):
-        self.client.post(url("valeurs") + "?retour=synthese", {"values": ["learning"]})
+        self.client.post(url("preferences") + "?retour=synthese", {"values": ["learning"]})
         html = self.page()
         self.assertIn("Je rédige ce que j’ai compris", html)
         self.client.post(WRITE)
@@ -596,7 +594,7 @@ class StaleTests(SummaryTestCase):
 
     def test_a_hand_edited_text_is_announced_before_it_is_replaced(self):
         self.client.post(TEXT, {"text": "Mon texte."})
-        self.client.post(url("valeurs") + "?retour=synthese", {"values": ["learning"]})
+        self.client.post(url("preferences") + "?retour=synthese", {"values": ["learning"]})
         html = self.page()
         self.assertIn("Votre texte modifié sera remplacé par une nouvelle synthèse.", html)
         self.assertNotRegex(html, r"data-auto-submit(?!-)")  # the person decides
@@ -607,7 +605,7 @@ class StaleTests(SummaryTestCase):
         self.assertNotIn("{#", html)
 
     def test_a_failed_rewrite_before_validation_keeps_the_previous_one(self):
-        self.client.post(url("valeurs") + "?retour=synthese", {"values": ["learning"]})
+        self.client.post(url("preferences") + "?retour=synthese", {"values": ["learning"]})
         fake.set_response(summary.TASK, llm.EngineError("x"))
         with self.assertLogs("onboarding.summary", "WARNING"):
             self.client.post(WRITE)
@@ -618,7 +616,7 @@ class StaleTests(SummaryTestCase):
 
     def test_a_failed_rewrite_after_validation_keeps_the_previous_one(self):
         self.client.post(VALIDATE)
-        self.client.post(url("valeurs") + "?retour=synthese", {"values": ["learning"]})
+        self.client.post(url("preferences") + "?retour=synthese", {"values": ["learning"]})
         fake.set_response(summary.TASK, llm.EngineError("x"))
         with self.assertLogs("onboarding.summary", "WARNING"):
             self.client.post(WRITE)
@@ -631,7 +629,7 @@ class StaleTests(SummaryTestCase):
 
     def test_stale_after_validation_keeps_the_previous_one_on_screen(self):
         self.client.post(VALIDATE)
-        self.client.post(url("valeurs") + "?retour=synthese", {"values": ["learning"]})
+        self.client.post(url("preferences") + "?retour=synthese", {"values": ["learning"]})
         green = self.card(self.page(), "green")
         self.assertIn("<p>Vos réponses ont changé depuis.</p>", green)
         self.assertIn('action="/synthese/rediger/"', green)

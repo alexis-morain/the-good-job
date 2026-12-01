@@ -11,8 +11,8 @@
         <div class="answers__row">
           <dt>{{ row.label }}</dt>
           <dd{% if row.missing %} class="answers__missing"{% endif %}>{{ row.text }}</dd>
-          <dd class="answers__edit">
-            <a href="{{ row.url }}">Modifier<span class="visually-hidden"> {{ row.name }}</span></a></dd>
+          <dd class="answers__edit">{% if row.url %}
+            <a href="{{ row.url }}">Modifier<span class="visually-hidden"> {{ row.name }}</span></a>{% endif %}</dd>
         </div>{% endfor %}
       </dl>{% endspaceless %}
     </article>

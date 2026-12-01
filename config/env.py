@@ -51,6 +51,16 @@ def env_int(name, default, environ=None):
         raise ImproperlyConfigured(f"{name} must be an integer.") from None
 
 
+def env_float(name, default, environ=None):
+    value = env(name, "", environ).strip()
+    if not value:
+        return default
+    try:
+        return float(value)
+    except ValueError:
+        raise ImproperlyConfigured(f"{name} must be a number.") from None
+
+
 def env_https_url(name, environ=None):
     """An optional https:// URL that is a secret (a ping key): the error never repeats the value."""
     value = env(name, "", environ).strip()

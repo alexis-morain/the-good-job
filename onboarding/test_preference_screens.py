@@ -50,31 +50,35 @@ class EndToEndTests(QuestionnaireTestCase):
 
 
 class ValuesScreenTests(QuestionnaireTestCase):
+    """The values chips, the first list of « Ce qui compte pour vous » (plan of 01/12: optional now)."""
+
     def setUp(self):
         super().setUp()
         self.walk(CULTURE)
 
     def test_blue_capped_chips_with_their_reason(self):
-        html = self.html("valeurs")
-        self.assertIn("Ce qui compte le plus dans votre prochain poste, The Good Job", html)
-        self.assertIn("Règle le ton de la notation. Ne retire aucune offre.", html)
+        html = self.html("preferences")
+        self.assertIn("Ce qui compte pour vous, The Good Job", html)
+        self.assertIn("Facultatif. Ces préférences font monter la note des offres qui y correspondent. Elles n’en "
+                      "écartent aucune.", html)
         self.assertRegex(html, r'class="chips" data-tone="blue"[^>]*data-max-choices="3"')
-        self.assertIn("Jusqu’à 3.", html)
+        self.assertIn("Jusqu’à 3, ou aucune si cela vous est égal.", html)
         self.assertIn("<span>Le sens du travail</span>", html)
-        self.assertRegex(html, r'class="link-back" href="/questionnaire/experience/"')
+        self.assertRegex(html, r'class="link-back" href="/questionnaire/conditions/"')
 
-    def test_at_least_one_and_three_at_most(self):
-        self.assertIn("values", self.errors("valeurs", {}))
-        errors = self.errors("valeurs", {"values": ["meaning", "team", "pay", "autonomy"]})
+    def test_optional_and_three_at_most(self):
+        self.assertRedirects(self.post("preferences", {}), url("mots"), fetch_redirect_response=False)
+        self.assertEqual(self.profile.weighted_preferences["values"], [])
+        errors = self.errors("preferences", {"values": ["meaning", "team", "pay", "autonomy"]})
         self.assertEqual(errors["values"], ["Choisissez-en 3 au plus : retirez-en 1."])
-        self.assertIn("values", self.errors("valeurs", {"values": ["bogus"]}))
-        self.assertNotIn("values", self.profile.weighted_preferences)
+        self.assertIn("values", self.errors("preferences", {"values": ["bogus"]}))
 
     def test_saved_in_the_list_order_and_shown_again(self):
-        self.post("valeurs", {"values": ["pay", "meaning"]})
+        self.post("preferences", {"values": ["pay", "meaning"]})
         self.assertEqual(self.profile.weighted_preferences,
-                         {"version": 1, "jobs": CULTURE_JOBS, "values": ["meaning", "pay"]})
-        self.assertRegex(self.html("valeurs"), r'value="pay"[^>]*checked')
+                         {"version": 1, "jobs": CULTURE_JOBS, "values": ["meaning", "pay"], "structures": [],
+                          "sectors": []})
+        self.assertRegex(self.html("preferences"), r'value="pay"[^>]*checked')
 
 
 def give_chips(user, chips):
@@ -89,13 +93,13 @@ class JobsScreenTests(QuestionnaireTestCase):
 
     def setUp(self):
         super().setUp()
-        self.walk(CULTURE_FULL, until="valeurs")
+        self.walk(CULTURE_FULL, until="conditions")
         give_chips(self.user, ["mediation"])
 
     def test_a_new_account_never_sees_it(self):
         give_chips(self.user, [])
-        self.assertRedirects(self.client.get(url("metiers")), url("structures"))
-        self.assertRedirects(self.post("valeurs", CULTURE_REST["valeurs"]), url("structures"),
+        self.assertRedirects(self.client.get(url("metiers")), url("preferences"))
+        self.assertRedirects(self.post("conditions", CULTURE["conditions"]), url("preferences"),
                              fetch_redirect_response=False)
 
     def test_chips_grouped_by_domain_then_the_niche_list(self):
@@ -117,9 +121,9 @@ class JobsScreenTests(QuestionnaireTestCase):
         self.assertEqual(self.profile.weighted_preferences["jobs"], CULTURE_JOBS + ["E11", "K16", "mediation"])
 
     def test_dropping_every_chip_keeps_the_postes_and_the_screen_goes(self):
-        self.assertRedirects(self.post("metiers", {}), url("structures"), fetch_redirect_response=False)
+        self.assertRedirects(self.post("metiers", {}), url("preferences"), fetch_redirect_response=False)
         self.assertEqual(self.profile.weighted_preferences["jobs"], CULTURE_JOBS)
-        self.assertRedirects(self.client.get(url("metiers")), url("structures"))
+        self.assertRedirects(self.client.get(url("metiers")), url("preferences"))
 
     def test_a_chip_needed_without_a_poste(self):
         Profile.objects.filter(user=self.user).update(weighted_preferences={"version": 1, "jobs": ["mediation"]})
@@ -141,72 +145,77 @@ class JobsScreenTests(QuestionnaireTestCase):
         self.assertRegex(self.html("metiers"), r'value="editorial"[^>]*checked')
 
     def test_career_change_rewords_the_screen(self):
-        self.post("recherche", {**CULTURE["recherche"], "career_change": "yes", "previous_job": "Comptable"})
+        self.post("recherche", {**CULTURE["recherche"], "career_change": "on", "previous_job": "Comptable"})
         html = self.html("metiers")
         self.assertIn("<title>Les métiers qui vous attirent, même sans expérience directe, The Good Job</title>", html)
         self.assertRegex(html, r"<h1[^>]*>Les métiers qui vous attirent, même sans expérience directe</h1>")
-        self.assertIn("Je garderai aussi une ou deux offres d’exploration par mail.", html)
-        self.assertNotIn("Les offres de ces métiers remontent en tête.", html)
+        self.assertNotIn("exploration", html)
+        self.assertIn("Les offres de ces métiers remontent en tête.", html)
 
 
 class StructuresScreenTests(QuestionnaireTestCase):
+    """The structures and the sectors, the two other lists of « Ce qui compte pour vous »."""
+
     def setUp(self):
         super().setUp()
-        self.walk(GROWTH_FULL, until="valeurs")
+        self.walk(GROWTH_FULL, until="missions")
 
     def test_optional(self):
-        html = self.html("structures")
-        self.assertIn("<title>Où aimeriez-vous travailler ?, The Good Job</title>", html)
-        self.assertIn("Ces préférences font monter la note des offres qui y correspondent. Elles n’en écartent "
-                      "aucune.", html)
-        self.assertRedirects(self.post("structures", {}), url("mots"), fetch_redirect_response=False)
-        self.assertEqual(self.profile.weighted_preferences["structures"], [])
-        self.assertEqual(self.profile.weighted_preferences["sectors"], [])
+        self.assertRedirects(self.post("preferences", {}), url("mots"), fetch_redirect_response=False)
+        weighted = self.profile.weighted_preferences
+        self.assertEqual((weighted["values"], weighted["structures"], weighted["sectors"]), ([], [], []))
 
-    def test_sectors_are_a_second_optional_list_stored_beside_the_structures(self):
-        html = self.html("structures")
+    def test_sectors_are_a_list_stored_beside_the_structures(self):
+        html = self.html("preferences")
         self.assertIn("Secteur de l’employeur", html)
         self.assertIn("Jusqu’à 3, ou aucun si cela vous est égal.", html)
         self.assertEqual(len(re.findall(r'name="sectors"', html)), 14)
-        self.assertEqual(self.errors("structures", {"sectors": ["culture"]}).keys(), {"sectors"})
-        self.assertEqual(self.errors("structures", {"sectors": ["industry", "retail", "digital", "consulting"]})
+        self.assertEqual(self.errors("preferences", {"sectors": ["culture"]}).keys(), {"sectors"})
+        self.assertEqual(self.errors("preferences", {"sectors": ["industry", "retail", "digital", "consulting"]})
                          ["sectors"], ["Choisissez-en 3 au plus : retirez-en 1."])
-        self.post("structures", {"structures": ["startup"], "sectors": ["digital", "real_estate"]})
+        self.post("preferences", {"structures": ["startup"], "sectors": ["digital", "real_estate"]})
         preferences = self.profile.weighted_preferences
         self.assertEqual((preferences["structures"], preferences["sectors"]), (["startup"], ["real_estate", "digital"]))
-        self.assertRegex(self.html("structures"), r'value="digital"[^>]*checked')
+        self.assertRegex(self.html("preferences"), r'value="digital"[^>]*checked')
 
     def test_an_account_from_before_the_sectors_is_not_sent_back(self):
+        self.walk(GROWTH_FULL)
         weighted = {key: value for key, value in self.profile.weighted_preferences.items() if key != "sectors"}
         Profile.objects.filter(user=self.user).update(
             weighted_preferences={**weighted, "structures": ["startup"]})
         self.assertNotIn("sectors", self.profile.weighted_preferences)
-        self.assertTrue(forms.StructuresForm.answered(self.profile))
+        self.assertTrue(forms.PreferencesForm.answered(self.profile))
         self.assertIsNone(flow.first_missing(self.profile))
 
+    def test_an_account_whose_values_were_required_keeps_them_and_its_place(self):
+        self.walk(GROWTH_FULL)
+        self.assertEqual(self.profile.weighted_preferences["values"], ["autonomy"])
+        self.assertIsNone(flow.first_missing(self.profile))
+        self.assertRegex(self.html("preferences"), r'value="autonomy"[^>]*checked')
+
     def test_one_list_for_everyone(self):
-        html = self.html("structures")
-        chips = html[html.index('class="chips"'):]
+        html = self.html("preferences")
+        chips = html[html.index('id="id_structures"'):]
         self.assertEqual(re.findall(r"<span>([^<]+)</span>", chips[:chips.index("</div>")]),
                          ["Entreprise", "Startup", "Association et ESS", "Culture", "Secteur public",
                           "Établissement de santé ou social", "Enseignement"])
-        self.assertIn("structures", self.errors("structures", {"structures": ["publisher"]}))
-        self.post("structures", {"structures": ["culture", "startup"]})
+        self.assertIn("structures", self.errors("preferences", {"structures": ["publisher"]}))
+        self.post("preferences", {"structures": ["culture", "startup"]})
         self.assertEqual(self.profile.weighted_preferences["structures"], ["startup", "culture"])
 
 
 class StructuresCapTests(QuestionnaireTestCase):
     def test_five_at_most(self):
-        self.walk(CULTURE_FULL, until="valeurs")
+        self.walk(CULTURE_FULL, until="conditions")
         six = ["company", "startup", "association_ess", "culture", "public_sector", "education"]
-        self.assertEqual(self.errors("structures", {"structures": six})["structures"],
+        self.assertEqual(self.errors("preferences", {"structures": six})["structures"],
                          ["Choisissez-en 5 au plus : retirez-en 1."])
 
 
 class WordsScreenTests(QuestionnaireTestCase):
     def setUp(self):
         super().setUp()
-        self.walk(CULTURE_FULL, until="structures")
+        self.walk(CULTURE_FULL, until="preferences")
 
     def test_two_optional_texts_with_the_examples(self):
         html = self.html("mots")
@@ -232,7 +241,7 @@ class WordsScreenTests(QuestionnaireTestCase):
 
 class GrowthWordsTests(QuestionnaireTestCase):
     def test_the_same_examples_for_every_domain(self):
-        self.walk(GROWTH_FULL, until="structures")
+        self.walk(GROWTH_FULL, until="preferences")
         html = self.html("mots")
         self.assertIn("«\u00a0Les postes payés surtout à la commission.\u00a0»", html)
 
@@ -266,7 +275,7 @@ class DomainSwitchTests(QuestionnaireTestCase):
 
     def test_same_domains_keep_every_preference(self):
         self.walk(CULTURE_FULL)
-        self.post("recherche", {**CULTURE["recherche"], "career_change": "yes", "previous_job": "Comptable"})
+        self.post("recherche", {**CULTURE["recherche"], "career_change": "on", "previous_job": "Comptable"})
         profile = self.profile
         self.assertEqual(profile.weighted_preferences, CULTURE_PREFERENCES)
         self.assertEqual(profile.onboarding_step, "cv")
@@ -275,16 +284,16 @@ class DomainSwitchTests(QuestionnaireTestCase):
 class EditingTests(QuestionnaireTestCase):
     def test_editing_a_preference_keeps_the_progress(self):
         self.walk(CULTURE_FULL)
-        response = self.post("valeurs", {"values": ["learning"]})
-        self.assertRedirects(response, url("structures"), fetch_redirect_response=False)
+        response = self.post("preferences", {"values": ["learning"]})
+        self.assertRedirects(response, url("mots"), fetch_redirect_response=False)
         profile = self.profile
         self.assertEqual(profile.onboarding_step, "cv")
         self.assertEqual(profile.weighted_preferences["values"], ["learning"])
         self.assertEqual(profile.weighted_preferences["jobs"], CULTURE_PREFERENCES["jobs"])
 
     def test_jumping_ahead_is_refused(self):
-        self.walk(CULTURE)
-        self.assertRedirects(self.client.get(url("structures")), url("valeurs"))
+        self.walk(CULTURE, until="lieu")
+        self.assertRedirects(self.client.get(url("preferences")), url("conditions"))
         self.post("mots", {"seek_text": "Un musée"})
         self.assertEqual(self.profile.seek_text, "")
 
@@ -300,17 +309,17 @@ class FileTests(QuestionnaireTestCase):
 
     def test_blue_card_fills_screen_by_screen(self):
         self.walk(CULTURE)
-        empty = self.card(self.html("valeurs"), "blue")
+        empty = self.card(self.html("preferences"), "blue")
         self.assertIn("Ce que vous préférez", empty)
         self.assertIn("Chaque réponse validée s’inscrit ici.", empty)
-        self.walk(CULTURE_REST, until="valeurs")
-        card = self.card(self.html("structures"), "blue")
+        self.walk(CULTURE_REST, until="preferences")
+        card = self.card(self.html("mots"), "blue")
         self.assertIn("Le sens du travail, l’équipe", card)
         self.assertNotIn("Métiers", card)
-        self.assertIn("card card--pink", self.drawer(self.html("structures")))
+        self.assertIn("card card--pink", self.drawer(self.html("mots")))
 
     def test_blue_card_rows_and_filed_once_the_block_ends(self):
-        self.walk(CULTURE_FULL, until="structures")
+        self.walk(CULTURE_FULL, until="preferences")
         html = self.html("mots")
         card = self.card(html, "blue")
         self.assertIn("card--filed", card)
@@ -321,12 +330,12 @@ class FileTests(QuestionnaireTestCase):
         self.assertIn("3 fiches", self.drawer(html))
 
     def test_job_chips_of_an_account_from_before_the_postes(self):
-        self.walk(CULTURE_FULL, until="structures")
+        self.walk(CULTURE_FULL, until="preferences")
         give_chips(self.user, ["mediation", "E11"])
         self.assertIn("Médiation\u202f; Édition et communication", self.card(self.html("mots"), "blue"))
 
     def test_no_structure_chosen_reads_plainly(self):
-        self.walk(GROWTH_FULL, until="structures")
+        self.walk(GROWTH_FULL, until="preferences")
         self.assertIn("Aucune en particulier", self.card(self.html("mots"), "blue"))
 
     def test_yellow_card_after_the_words(self):
@@ -342,10 +351,10 @@ class FileTests(QuestionnaireTestCase):
 class DuplicatesAndSpacesTests(QuestionnaireTestCase):
     def setUp(self):
         super().setUp()
-        self.walk(CULTURE_FULL, until="valeurs")
+        self.walk(CULTURE_FULL, until="conditions")
 
     def test_a_value_sent_four_times_counts_once(self):
-        self.assertEqual(self.post("valeurs", {"values": ["meaning"] * 4}).status_code, 302)
+        self.assertEqual(self.post("preferences", {"values": ["meaning"] * 4}).status_code, 302)
         self.assertEqual(self.profile.weighted_preferences["values"], ["meaning"])
 
     def test_a_job_sent_several_times_counts_once(self):
@@ -384,7 +393,7 @@ class DamagedProfileTests(QuestionnaireTestCase):
     def test_the_person_resumes_at_the_first_screen_whose_answer_is_gone(self):
         # The offer kind went with the criteria, damaged domains read as none: the search screen comes first.
         for fields, slug in (({}, "recherche"), ({"domains": ["E", "Z"]}, "recherche"),
-                             ({"weighted_preferences": {"values": ["bogus"]}}, "valeurs")):
+                             ({"weighted_preferences": {"values": ["bogus"]}}, "preferences")):
             with self.subTest(slug=slug, fields=fields):
                 self.walk(CULTURE_FULL)
                 self.damage(**fields)
@@ -398,6 +407,6 @@ class DamagedProfileTests(QuestionnaireTestCase):
             self.post("recherche", CULTURE["recherche"])
         self.post("lieu", CULTURE["lieu"])
         profile = self.profile
-        self.assertEqual(profile.hard_criteria,
-                         {"version": 1, "offer_kind": "job", "location": CULTURE_CRITERIA["location"]})
+        self.assertEqual(profile.hard_criteria, {"version": 1, "offer_kind": "job", "location": CULTURE_CRITERIA["location"],
+                                                 "keywords": CULTURE_CRITERIA["keywords"]})
         self.assertEqual(profile.weighted_preferences, {"version": 1, "jobs": CULTURE_JOBS})

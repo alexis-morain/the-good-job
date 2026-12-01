@@ -37,11 +37,6 @@ def choice(label, choices, required_message, **kwargs):
                                              "invalid_choice": required_message}, **kwargs)
 
 
-def preference(help_text):
-    return forms.BooleanField(label="Plutôt une préférence", required=False, widget=SwitchWidget,
-                              help_text=help_text)
-
-
 class Screen:
     """What the flow and the file read from a screen (flow.Step.form_class), whatever its views."""
 
@@ -84,6 +79,11 @@ class StepForm(Screen, forms.Form):
     def initial_answers(self):
         return {}
 
+    def layout(self):
+        """The visible fields as [(fold, fields)]: `fold` None for fields shown plainly, else {"label", "open"} for a
+        folded group (<details>) that holds them."""
+        return [(None, self.visible_fields())]
+
     def store(self):
         """Write the validated answer onto the profile, without saving it."""
         raise NotImplementedError
@@ -125,18 +125,10 @@ class CriteriaForm(StepForm):
         self.profile.hard_criteria = criteria.normalize(self.apply(criteria.normalize(self.profile.hard_criteria)))
 
 
-class StrictAnswerForm(CriteriaForm):
-    """A screen with one radio group stored as {"value", "strict"}."""
-
-    def initial_answers(self):
-        saved = self.saved.get(self.criteria_key)
-        if saved is None:
-            return {}
-        return {self.criteria_key: saved["value"], "preference": not saved["strict"]}
-
-    def apply(self, saved):
-        return {**saved, self.criteria_key: {"value": self.cleaned_data[self.criteria_key],
-                                             "strict": not self.cleaned_data["preference"]}}
+def kept_strict(saved, key):
+    """The `strict` flag already stored for a criterion, True when none is: a screen without the "Plutôt une
+    préférence" switch never rewrites it (plan of 01/12, D3)."""
+    return saved.get(key, {}).get("strict", True)
 
 
 def _poste_domains(postes):
@@ -144,21 +136,30 @@ def _poste_domains(postes):
     return {rome.domain_for_rome(rome_titles.code_for_appellation(poste)) for poste in postes} - {None}
 
 
+def keywords_field(label, help_text):
+    return forms.CharField(
+        label=label, required=False, max_length=criteria.MAX_KEYWORDS * (criteria.MAX_KEYWORD_LENGTH + 2),
+        help_text=help_text, widget=forms.TextInput(attrs={"autocomplete": "off", "spellcheck": "false"}),
+        error_messages={"max_length": f"Faites plus court : {criteria.MAX_KEYWORDS} mots au plus."})
+
+
 class SearchForm(CriteriaForm):
     """1 to 3 postes typed, with the ROME titles suggested; their domains are the person's. A poste the titles do not
-    know needs a family of the fallback, folded under « Je ne trouve pas mon poste » (onboarding/step.html)."""
+    know needs a family of the fallback, folded under « Je ne trouve pas mon poste » (onboarding/step.html). Two more
+    optional groups are folded under the offer kind: a change of career with the previous job, and the words to
+    require or to exclude in the title (validating the screen is the answer, empty lists included)."""
 
     criteria_key = "offer_kind"
-    fallback_field = "domains"
 
     @classmethod
     def answered(cls, profile):
-        # Domains without a poste still answer it: the accounts from before the postes (plan of 26/10, 3.4).
+        # Domains without a poste still answer it: the accounts from before the postes (plan of 26/10, 3.4). The
+        # keywords are not read: an account that left this screen before they moved here has none saved.
         return super().answered(profile) and bool(profile.domains)
 
     @classmethod
     def edit_keys(cls):
-        return {"postes", "domains", "offer_kind", "career_change"}
+        return {"postes", "domains", "offer_kind", "career_change", "keywords"}
 
     domains = CappedMultipleChoiceField(
         label="Famille de métiers", max_choices=rome.MAX_DOMAINS, tone="pink", choices=rome.DOMAINS, required=False,
@@ -168,13 +169,18 @@ class SearchForm(CriteriaForm):
         "Plutôt un poste salarié, des missions, ou les deux ?", list(criteria.OFFER_KINDS.items()),
         "Choisissez un poste salarié, des missions, ou les deux.",
         help_text="Les missions se font en freelance, payées à la journée.")
-    career_change = choice("Êtes-vous en reconversion ?", YES_NO, "Répondez oui ou non.",
-                           help_text="Vous recevrez une ou deux offres d’exploration par mail, "
-                                     "hors de votre métier actuel.")
+    career_change = forms.BooleanField(
+        label="Oui, je change de métier", required=False, widget=SwitchWidget,
+        help_text="Ce que vous avez fait avant compte dans la note, sans écarter d’offre.")
     previous_job = forms.CharField(
         label="Votre métier actuel ou le dernier", required=False, max_length=120,
         widget=forms.TextInput(attrs={"autocomplete": "organization-title"}),
         error_messages={"max_length": "Faites plus court : 120 caractères au plus."})
+    include = keywords_field(
+        "Mots à exiger", "Séparés par des virgules. Une offre doit avoir au moins un de ces mots dans son titre.")
+    exclude = keywords_field(
+        "Mots à écarter", "Séparés par des virgules. Un mot est cherché en entier : «\u00a0stage\u00a0» "
+                          "n’écarte pas «\u00a0stagiaire\u00a0», écrivez aussi stagiaire si besoin.")
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -185,7 +191,7 @@ class SearchForm(CriteriaForm):
                   for name, label in zip(JOB_FIELDS, JOB_LABELS)}
         self.fields = {**postes, **self.fields}
         # Without JavaScript the question stays visible; the script hides it until it applies.
-        self.fields["previous_job"].show_when = "career_change=yes"
+        self.fields["previous_job"].show_when = "career_change=on"
 
     def initial_answers(self):
         if not self.profile.onboarding_step and "offer_kind" not in self.saved:
@@ -194,16 +200,36 @@ class SearchForm(CriteriaForm):
             return {}
         postes = preferences.postes(self.profile.weighted_preferences)
         given = _poste_domains(postes)
+        keywords = self.saved.get("keywords", {"include": [], "exclude": []})
         return {**dict(zip(JOB_FIELDS, postes)),
                 "domains": [domain for domain in self.domains if domain not in given],
                 "offer_kind": self.saved.get("offer_kind"),
-                "career_change": "yes" if self.profile.career_change else "no",
-                "previous_job": self.profile.previous_job}
+                "career_change": self.profile.career_change,
+                "previous_job": self.profile.previous_job,
+                "include": ", ".join(keywords["include"]), "exclude": ", ".join(keywords["exclude"])}
 
     @property
     def fallback_open(self):
         """The families stay unfolded once one is chosen, or when they are asked for."""
         return bool(self["domains"].value()) or "domains" in self.errors
+
+    def layout(self):
+        def shown(name):
+            return self[name]
+
+        def holds_answer(*names):
+            return any(self[name].value() or self[name].errors for name in names)
+
+        postes = [shown(name) for name in JOB_FIELDS]
+        return [
+            (None, postes),
+            ({"label": "Je ne trouve pas mon poste", "open": self.fallback_open}, [shown("domains")]),
+            (None, [shown("offer_kind")]),
+            ({"label": "Je change de métier", "open": holds_answer("career_change", "previous_job")},
+             [shown("career_change"), shown("previous_job")]),
+            ({"label": "Mots à exiger ou à écarter dans le titre", "open": holds_answer("include", "exclude")},
+             [shown("include"), shown("exclude")]),
+        ]
 
     def _postes(self, data):
         """The postes typed, spaces collapsed, the same one twice kept once; an error on each that does not fit."""
@@ -220,6 +246,24 @@ class SearchForm(CriteriaForm):
             elif fold(poste) not in {fold(kept) for kept in postes}:
                 postes.append(poste)
         return postes
+
+    def _words(self, name, text):
+        """The words of one field, spaces collapsed, the same word twice (by fold) kept once; an error when a word
+        or the list does not fit."""
+        words = []
+        for part in text.split(","):
+            word = " ".join(part.split())
+            if not word:
+                continue
+            if not re.search(r"[^\W\d_]", word):
+                self.add_error(name, f"«\u00a0{word}\u00a0» ne contient aucune lettre : écrivez un mot.")
+            elif len(word) > criteria.MAX_KEYWORD_LENGTH:
+                self.add_error(name, f"Un mot est trop long : {criteria.MAX_KEYWORD_LENGTH} caractères au plus.")
+            elif fold(word) not in {fold(kept) for kept in words}:
+                words.append(word)
+        if len(words) > criteria.MAX_KEYWORDS:
+            self.add_error(name, f"Indiquez {criteria.MAX_KEYWORDS} mots au plus.")
+        return words
 
     def clean(self):
         data = super().clean()
@@ -238,14 +282,19 @@ class SearchForm(CriteriaForm):
                 data["all_domains"] = rome.normalize_domains(list(domains))  # in the order of the list
         data["postes"] = postes
         # A field that already failed its own check keeps that one message.
-        if (data.get("career_change") == "yes" and not data.get("previous_job", "").strip()
+        if (data.get("career_change") and not data.get("previous_job", "").strip()
                 and "previous_job" not in self.errors):
             self.add_error("previous_job", "Indiquez votre métier actuel ou le dernier, par exemple "
                                            "chargée de communication.")
+        for name in ("include", "exclude"):
+            if name not in self.errors:
+                data[name] = self._words(name, data.get(name, ""))
         return data
 
     def apply(self, saved):
-        result = {**saved, "offer_kind": self.cleaned_data["offer_kind"]}
+        result = {**saved, "offer_kind": self.cleaned_data["offer_kind"],
+                  "keywords": {"include": self.cleaned_data["include"], "exclude": self.cleaned_data["exclude"],
+                               "strict": True}}
         pay = result.get("pay")
         if result["offer_kind"] not in criteria.DAY_RATE_KINDS:
             if pay and pay["unit"] == "day":
@@ -258,7 +307,7 @@ class SearchForm(CriteriaForm):
         self.profile.weighted_preferences = preferences.with_postes(
             self.profile.weighted_preferences, self.cleaned_data["postes"], domains)
         self.profile.domains = domains
-        self.profile.career_change = self.cleaned_data["career_change"] == "yes"
+        self.profile.career_change = self.cleaned_data["career_change"]
         self.profile.previous_job = self.cleaned_data["previous_job"].strip() if self.profile.career_change else ""
         super().save()
 
@@ -270,7 +319,6 @@ class LocationForm(CriteriaForm):
     distance = choice("Distance", list(criteria.DISTANCES.items()), "Choisissez une distance.", initial="30")
     remote = choice("Télétravail", list(criteria.REMOTE.items()), "Choisissez une réponse pour le télétravail.",
                     initial="any")
-    preference = preference("Le lieu n’écarte plus d’offres, il compte seulement dans la note.")
     countries = forms.MultipleChoiceField(
         label="Pays étrangers acceptés (facultatif)", required=False, widget=CheckOptionsWidget,
         choices=list(criteria.ABROAD.items()),
@@ -297,7 +345,7 @@ class LocationForm(CriteriaForm):
         saved = self.saved.get("location")
         if saved is None:
             return {}
-        initial = {"distance": saved["distance"], "remote": saved["remote"], "preference": not saved["strict"],
+        initial = {"distance": saved["distance"], "remote": saved["remote"],
                    "countries": saved.get("countries", []), "english": saved.get("english", False)}
         for index, city in enumerate(saved["cities"], start=1):
             initial[f"city_{index}"] = city["name"]
@@ -331,7 +379,7 @@ class LocationForm(CriteriaForm):
 
     def apply(self, saved):
         location = {"cities": self.cities(), "distance": self.cleaned_data["distance"],
-                    "remote": self.cleaned_data["remote"], "strict": not self.cleaned_data["preference"]}
+                    "remote": self.cleaned_data["remote"], "strict": kept_strict(saved, "location")}
         # Written only when ticked: the criteria of everyone else stay as they were.
         countries = [code for code in criteria.ABROAD if code in self.cleaned_data["countries"]]
         if countries:
@@ -346,84 +394,18 @@ class LocationForm(CriteriaForm):
         return criteria.location_consequence(location["distance"] if location else self.fields["distance"].initial)
 
 
-class ContractsForm(CriteriaForm):
+class ConditionsForm(CriteriaForm):
+    """The contracts, the working time and the pay floor on one screen (plan of 01/12, D1). None has a "Plutôt une
+    préférence" switch any more: the strict flag already stored is kept as it is, True when none is."""
+
     criteria_key = "contracts"
+    consequence_after = "unit"
 
     contracts = forms.MultipleChoiceField(
         label="Contrats acceptés", widget=CheckOptionsWidget, choices=list(criteria.CONTRACTS.items()),
         error_messages={"required": "Cochez au moins un contrat.",
                         "invalid_choice": "Cochez seulement des contrats de la liste."})
-
-    def initial_answers(self):
-        saved = self.saved.get("contracts")
-        if saved is None:
-            return {"contracts": criteria.default_contracts(self.domains, self.saved.get("offer_kind"))}
-        return {"contracts": saved["values"]}
-
-    def apply(self, saved):
-        # Kept in the list's order, whatever order the browser sent.
-        chosen = set(self.cleaned_data["contracts"])
-        values = [code for code in criteria.CONTRACTS if code in chosen]
-        return {**saved, "contracts": {"values": values, "strict": True}}
-
-
-def keywords_field(label, help_text):
-    return forms.CharField(
-        label=label, required=False, max_length=criteria.MAX_KEYWORDS * (criteria.MAX_KEYWORD_LENGTH + 2),
-        help_text=help_text, widget=forms.TextInput(attrs={"autocomplete": "off", "spellcheck": "false"}),
-        error_messages={"max_length": f"Faites plus court : {criteria.MAX_KEYWORDS} mots au plus."})
-
-
-class KeywordsForm(CriteriaForm):
-    """Words to require and to exclude in the title, separated by commas. Optional: validating the screen is the
-    answer, empty lists included."""
-
-    criteria_key = "keywords"
-
-    include = keywords_field(
-        "Mots à exiger", "Séparés par des virgules. Une offre doit avoir au moins un de ces mots dans son titre.")
-    exclude = keywords_field(
-        "Mots à écarter", "Séparés par des virgules. Un mot est cherché en entier : «\u00a0stage\u00a0» "
-                          "n’écarte pas «\u00a0stagiaire\u00a0», écrivez aussi stagiaire si besoin.")
-
-    def initial_answers(self):
-        saved = self.saved.get("keywords")
-        return {} if saved is None else {name: ", ".join(saved[name]) for name in ("include", "exclude")}
-
-    def _words(self, name, text):
-        """The words of one field, spaces collapsed, the same word twice (by fold) kept once; an error when a word
-        or the list does not fit."""
-        words = []
-        for part in text.split(","):
-            word = " ".join(part.split())
-            if not word:
-                continue
-            if not re.search(r"[^\W\d_]", word):
-                self.add_error(name, f"«\u00a0{word}\u00a0» ne contient aucune lettre : écrivez un mot.")
-            elif len(word) > criteria.MAX_KEYWORD_LENGTH:
-                self.add_error(name, f"Un mot est trop long : {criteria.MAX_KEYWORD_LENGTH} caractères au plus.")
-            elif fold(word) not in {fold(kept) for kept in words}:
-                words.append(word)
-        if len(words) > criteria.MAX_KEYWORDS:
-            self.add_error(name, f"Indiquez {criteria.MAX_KEYWORDS} mots au plus.")
-        return words
-
-    def clean(self):
-        data = super().clean()
-        for name in ("include", "exclude"):
-            if name not in self.errors:
-                data[name] = self._words(name, data.get(name, ""))
-        return data
-
-    def apply(self, saved):
-        return {**saved, "keywords": {"include": self.cleaned_data["include"],
-                                      "exclude": self.cleaned_data["exclude"], "strict": True}}
-
-
-class PayForm(CriteriaForm):
-    criteria_key = "pay"
-    consequence_after = "unit"
-
+    hours = choice("Temps de travail", list(criteria.HOURS.items()), "Choisissez un temps de travail.")
     floor = forms.IntegerField(
         label="Montant minimal", required=False,
         widget=forms.NumberInput(attrs={"class": "input input--short", "inputmode": "numeric"}),
@@ -431,7 +413,6 @@ class PayForm(CriteriaForm):
     unit = choice("Unité", [], "Choisissez une unité dans la liste.")
     no_floor = forms.BooleanField(label="Je préfère ne pas fixer de plancher", required=False,
                                   widget=SwitchWidget)
-    preference = preference("Le salaire n’écarte plus d’offres, il compte seulement dans la note.")
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -441,12 +422,25 @@ class PayForm(CriteriaForm):
         self.fields["unit"].choices = [(unit, criteria.PAY_UNITS[unit]) for unit in units]
         self.fields["unit"].initial = "day" if self.saved.get("offer_kind") == "mission" else "year"
 
+    @classmethod
+    def answered(cls, profile):
+        return {"contracts", "hours", "pay"} <= set(profile.hard_criteria or {})
+
+    @classmethod
+    def card_keys(cls):
+        return {"contracts", "hours", "pay"}
+
     def initial_answers(self):
-        saved = self.saved.get("pay")
-        if saved is None:
-            return {}
-        return {"floor": saved["floor"], "unit": saved["unit"], "no_floor": saved["floor"] is None,
-                "preference": not saved["strict"]}
+        initial = {}
+        contracts = self.saved.get("contracts")
+        initial["contracts"] = (criteria.default_contracts(self.domains, self.saved.get("offer_kind"))
+                                if contracts is None else contracts["values"])
+        if "hours" in self.saved:
+            initial["hours"] = self.saved["hours"]["value"]
+        if "pay" in self.saved:
+            pay = self.saved["pay"]
+            initial.update(floor=pay["floor"], unit=pay["unit"], no_floor=pay["floor"] is None)
+        return initial
 
     def clean(self):
         data = super().clean()
@@ -466,8 +460,13 @@ class PayForm(CriteriaForm):
         return data
 
     def apply(self, saved):
-        return {**saved, "pay": {"floor": self.cleaned_data["floor"], "unit": self.cleaned_data["unit"],
-                                 "strict": not self.cleaned_data["preference"]}}
+        # Contracts kept in the list's order, whatever order the browser sent.
+        chosen = set(self.cleaned_data["contracts"])
+        return {**saved,
+                "contracts": {"values": [code for code in criteria.CONTRACTS if code in chosen], "strict": True},
+                "hours": {"value": self.cleaned_data["hours"], "strict": kept_strict(saved, "hours")},
+                "pay": {"floor": self.cleaned_data["floor"], "unit": self.cleaned_data["unit"],
+                        "strict": kept_strict(saved, "pay")}}
 
     def consequence(self, answers):
         return criteria.pay_consequence(answers.get("pay"))
@@ -500,21 +499,6 @@ class MissionForm(CriteriaForm):
     def apply(self, saved):
         return {**saved, "mission": {"duration": self.cleaned_data["duration"],
                                      "intermediary": self.cleaned_data["intermediary"]}}
-
-
-class HoursForm(StrictAnswerForm):
-    criteria_key = "hours"
-
-    hours = choice("Temps de travail", list(criteria.HOURS.items()), "Choisissez un temps de travail.")
-    preference = preference("Le temps de travail n’écarte plus d’offres, il compte seulement dans la note.")
-
-
-class ExperienceForm(StrictAnswerForm):
-    criteria_key = "experience"
-
-    experience = choice("Années d’expérience", list(criteria.EXPERIENCE.items()),
-                        "Choisissez votre nombre d’années d’expérience.")
-    preference = preference("L’expérience n’écarte plus d’offres, elle compte seulement dans la note.")
 
 
 def chips(label, max_choices, required_message=None, **kwargs):
@@ -563,16 +547,6 @@ class PreferenceForm(StepForm):
             {**preferences.normalize(self.profile.weighted_preferences), self.preference_key: self.answer()})
 
 
-class ValuesForm(PreferenceForm):
-    preference_key = "values"
-
-    values = chips("Ce qui compte", preferences.MAX_VALUES, "Choisissez au moins une chose qui compte pour vous.",
-                   help_text="Jusqu’à 3.")
-
-    def chip_choices(self):
-        return choices.shown(choices.VALUES)
-
-
 class JobsForm(PreferenceForm):
     """The job chips picked before the postes were typed (plan of 26/10, 3.1): asked only to the accounts that hold
     some, its answer keeps their postes first."""
@@ -604,36 +578,43 @@ class JobsForm(PreferenceForm):
         return [{"custom": poste} for poste in preferences.postes(self.preferences)] + super().answer()
 
 
-class StructuresForm(PreferenceForm):
-    """Two optional lists on one screen: the structures (the form's preference_key) and the employer's sector."""
+class PreferencesForm(StepForm):
+    """What counts for the person, three optional lists on one screen (plan of 01/12, D1): the values, the structures
+    and the employer's sector. Validating the screen is the answer, empty lists included. None excludes an offer."""
 
-    preference_key = "structures"
-
+    values = chips("Ce qui compte", preferences.MAX_VALUES, help_text="Jusqu’à 3, ou aucune si cela vous est égal.")
     structures = chips("Structures", preferences.MAX_STRUCTURES,
                        help_text="Jusqu’à 5, ou aucune si cela vous est égal.")
     sectors = chips("Secteur de l’employeur", preferences.MAX_SECTORS,
                     help_text="Jusqu’à 3, ou aucun si cela vous est égal.")
+    LISTS = (("values", choices.VALUES), ("structures", choices.STRUCTURES), ("sectors", choices.SECTORS))
 
     def __init__(self, *args, **kwargs):
+        self.preferences = preferences.normalize(kwargs["profile"].weighted_preferences)
         super().__init__(*args, **kwargs)
-        self.fields["sectors"].choices = choices.shown(choices.SECTORS)
+        for key, options in self.LISTS:
+            self.fields[key].choices = choices.shown(options)
 
-    def chip_choices(self):
-        return choices.shown(choices.STRUCTURES)
+    @classmethod
+    def answered(cls, profile):
+        # The structures only: an account from before the sectors, or whose values were required, keeps its place.
+        return "structures" in (profile.weighted_preferences or {})
 
     @classmethod
     def card_keys(cls):
-        return super().card_keys() | {"sectors"}
+        return {"values", "structures", "sectors"}
 
     def initial_answers(self):
-        sectors = self.preferences.get("sectors")
-        return {**super().initial_answers(), **({} if sectors is None else {"sectors": sectors})}
+        return {key: self.preferences[key] for key, _ in self.LISTS if key in self.preferences}
 
     def store(self):
-        super().store()
-        picked = set(self.cleaned_data["sectors"])
-        self.profile.weighted_preferences = preferences.normalize(
-            {**self.profile.weighted_preferences, "sectors": [code for code, _ in choices.SECTORS if code in picked]})
+        # Each list in its own list's order, whatever order the browser sent; merged into the preferences as they are
+        # now, as for the other screens.
+        stored = preferences.normalize(self.profile.weighted_preferences)
+        for key, options in self.LISTS:
+            picked = set(self.cleaned_data[key])
+            stored[key] = [code for code, _ in flatten_choices(choices.shown(options)) if code in picked]
+        self.profile.weighted_preferences = preferences.normalize(stored)
 
 
 def words_field(label, examples):

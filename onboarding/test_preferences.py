@@ -93,11 +93,12 @@ class NormalizeTests(SimpleTestCase):
             with self.subTest(data=data), self.assertRaises(ValueError):
                 preferences.normalize(data)
 
-    def test_structures_may_be_empty_values_and_jobs_may_not(self):
-        self.assertEqual(preferences.normalize({"structures": []})["structures"], [])
-        for key in ("values", "jobs"):
-            with self.subTest(key=key), self.assertRaises(ValueError):
-                preferences.normalize({key: []})
+    def test_values_structures_and_sectors_may_be_empty_jobs_may_not(self):
+        """Plan of 01/12: the values screen is optional, an empty list is an answer like the others."""
+        for key in ("values", "structures", "sectors"):
+            self.assertEqual(preferences.normalize({key: []})[key], [])
+        with self.assertRaises(ValueError):
+            preferences.normalize({"jobs": []})
 
     def test_caps(self):
         values = [code for code, _ in choices.VALUES]

@@ -8,13 +8,13 @@
   {% include "ui/_error_summary.html" %}
   {% csrf_token %}{% for field in form.hidden_fields %}{{ field }}{% endfor %}
   <div class="question__body">
-    {% for field in form.visible_fields %}{% if field.name == form.fallback_field %}
-    <details class="fallback"{% if form.fallback_open %} open{% endif %}>
-      <summary>Je ne trouve pas mon poste{% icon "next" %}</summary>
-      {{ field.as_field_group }}
-    </details>{% else %}{{ field.as_field_group }}{% endif %}
+    {% for fold, fields in form.layout %}{% if fold %}
+    <details class="fallback"{% if fold.open %} open{% endif %}>
+      <summary>{{ fold.label }}{% icon "next" %}</summary>
+      {% for field in fields %}{{ field.as_field_group }}{% endfor %}
+    </details>{% else %}{% for field in fields %}{{ field.as_field_group }}
     {% if field.name == form.consequence_after %}
-    <p class="field-consequence" data-consequence aria-live="polite">{{ consequence }}</p>{% endif %}{% endfor %}
+    <p class="field-consequence" data-consequence aria-live="polite">{{ consequence }}</p>{% endif %}{% endfor %}{% endif %}{% endfor %}
   </div>
   <div class="question__actions">
     <button class="button" type="submit">Continuer</button>

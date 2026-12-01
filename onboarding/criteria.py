@@ -22,13 +22,14 @@ Schema, version 1. A missing key means the criterion was not answered ("Non rens
      "mission": {"duration": "any" | "3" | "6",      # minimum length in months, always a preference
                  "intermediary": "any" | "direct"},  # "direct": offers known to come through an ESN are excluded
      "hours": {"value": "full" | "part_ok" | "part_only", "strict": bool},
-     "experience": {"value": "lt1" | "1_2" | "3_4" | "5_9" | "10_plus", "strict": bool}}
+     "experience": {"value": "lt1" | "1_2" | "3_4" | "5_9" | "10_plus", "strict": bool}}  # no screen asks it any more
 
 Keywords are matched on the title alone, whole words, without accents or capitals (jobs/filters.py). The same word
 (by `fold`) twice in a list is refused.
 
-`strict` is False when the person turned on "Plutôt une préférence": the criterion then only weighs in the
-score and excludes nothing.
+`strict` is False when the person turned on "Plutôt une préférence" (a switch the screens no longer show, plan of
+01/12): the criterion then only removes its filter. A screen without the switch keeps the stored value, True by
+default. The years of experience are kept and shown when they are stored, but no screen asks them nor reads them.
 
 `describe()` turns criteria into plain rows, without Claude: the file's cards use it, and so will part A of the
 summary (sub-step 3.6).
@@ -250,7 +251,7 @@ def _mission_text(mission):
 
 def describe(criteria):
     """Rows (key, label, text) for the offer kind and every criterion, in screen order. The missions row only for
-    a person who looks for missions."""
+    a person who looks for missions, the experience row only for an account that has the answer saved."""
     kind = criteria.get("offer_kind")
     rows = [("offer_kind", "Type d’offres", _OFFER_KIND_TEXT[kind] if kind else NOT_ANSWERED)]
     texts = {
@@ -264,6 +265,8 @@ def describe(criteria):
     }
     for key, (label, text) in texts.items():
         if key not in criteria:
+            if key == "experience":
+                continue  # nothing asks it any more: no "Non renseigné" row for an answer nobody can give
             rows.append((key, label, NOT_ANSWERED))
             continue
         value = text(criteria[key])

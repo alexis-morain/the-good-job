@@ -8,7 +8,6 @@ is neither changed nor created again.
 import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
-from functools import cache
 from datetime import datetime, timedelta, timezone as dt_timezone
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from itertools import islice
@@ -21,12 +20,12 @@ from django.db import transaction
 from django.db.models import Count, Q
 
 from jobs import geo, keys, rome_titles
-from jobs.actor_sources import ATS_PLATFORMS
+from jobs.actor_sources import ATS_PLATFORMS, CONTRACT_NAMES, CONTRACT_SOURCES, MISSION_SOURCES
 from jobs.actor_stats import RUN_STATS_COUNTS
 from jobs.domains import offer_domains
 from jobs.models import JobOffer, Source
-from jobs.text import fold, fold_title, strip_marks
-from onboarding import criteria, preferences, rome
+from jobs.text import fold_title
+from onboarding import criteria, rome
 from onboarding.criteria import format_number
 from onboarding.rome import DOMAINS
 from supervision.redaction import redact_text
@@ -203,58 +202,47 @@ def wttj_professions(profiles):
                               for p in professions))
 
 
-TARGETED_MAX_WORDS = 60  # title keywords of the targeted pass (plan of 29/11, decision 2)
-RELATED_MAX_LETTERS = 40  # a longer label of the same ROME code (« Agent comptable d’établissement public… ») never fits a title
+def _wishes(profile):
+    """(domains, offer kind, contracts) of a profile, as far as they read: the domains it follows, the kind of offer
+    it takes (None when it did not say) and the contracts it ticked (None when it did not say). What does not read
+    is as if unsaid: nothing is excluded for it, the offers of its filters are never lost to a damaged field."""
+    try:
+        domains = set(rome.normalize_domains(profile.domains))
+    except ValueError:
+        domains = set()
+    try:
+        hard = criteria.normalize(profile.hard_criteria)
+    except (ValueError, KeyError, TypeError, AttributeError):
+        hard = {}
+    contracts = hard.get("contracts", {}).get("values")
+    return domains, hard.get("offer_kind"), None if contracts is None else set(contracts)
 
 
-@cache
-def _labels_by_code():
-    by_code = defaultdict(list)
-    for label, code in rome_titles.labels().items():
-        by_code[code].append(label)
-    return by_code
-
-
-def title_keywords(profiles, limit=TARGETED_MAX_WORDS):
-    """The title keywords of the targeted pass (plan of 29/11, decisions 1 and 2): the jobs typed by `profiles` and
-    the keywords they require come first, then the labels of the ROME code of each typed job (the other names of
-    the same job), the most common among the profiles first, the shortest then the alphabetical order at equal
-    count. Written as typed (the actor folds accents and case itself), once per folded spelling, and without a
-    phrase that holds a word already kept as whole words (« Comptable général » after « Comptable »: a title that
-    holds the first holds the second): `limit` at most. A feminine spelling is another title and stays. Criteria
-    that do not read give no keyword, the typed jobs of that profile still count."""
-    typed, related, texts = Counter(), Counter(), {}
-
-    def note(counter, own, text):
-        text = " ".join(strip_marks(text).split())
-        key = fold(text)
-        if key and key not in own:
-            own.add(key)
-            texts.setdefault(key, text)
-            counter[key] += 1
-
-    for profile in profiles:
-        own_typed, own_related = set(), set()
-        jobs = [job for job in preferences.postes(profile.weighted_preferences) if isinstance(job, str)]
-        try:
-            include = (criteria.normalize(profile.hard_criteria).get("keywords") or {"include": []})["include"]
-        except (ValueError, KeyError, TypeError, AttributeError):
-            include = []
-        for text in [*jobs, *include]:
-            if isinstance(text, str):
-                note(typed, own_typed, text)
-        for code in dict.fromkeys(rome_titles.code_for_appellation(job) for job in jobs):
-            for label in _labels_by_code().get(code, []) if code else []:
-                if len(label) <= RELATED_MAX_LETTERS:
-                    note(related, own_related, label)
-    ordered = sorted(typed, key=lambda key: -typed[key])  # stable: the order of the profiles at equal count
-    ordered += sorted((key for key in related if key not in typed),
-                      key=lambda key: (-related[key], len(texts[key]), texts[key]))
-    kept = []
-    for key in ordered:
-        if len(kept) < limit and not any(f" {other} " in f" {key} " for other in kept):
-            kept.append(key)
-    return [texts[key] for key in kept]
+def useful_sources(sources, profiles):
+    """(the sources worth running, {key: why a source is not}) for the active `profiles`, among `sources` (as
+    requested_sources gives them). plans/2026-12-01-collecte-essentielle.md, decision 2: a niche source (it has
+    domains) only when a profile follows one of its domains; a mission source only when a profile takes missions; the
+    service civique and apprenticeship sources only when a profile ticked their contract. Without any profile, no
+    source. The reasons are written for the night's report, in French."""
+    wishes = [_wishes(profile) for profile in profiles]
+    if not wishes:
+        return [], {source.actor_source: "aucun profil actif" for source in sources}
+    useful, skipped = [], {}
+    for source in sources:
+        key = source.actor_source
+        reason = ""
+        if source.domains and not any(set(source.domains) & domains for domains, _, _ in wishes):
+            reason = "aucun profil actif ne suit un domaine de cette source de niche"
+        elif key in MISSION_SOURCES and not any(kind in (None, "mission", "both") for _, kind, _ in wishes):
+            reason = "aucun profil actif n’accepte les missions"
+        elif key in CONTRACT_SOURCES and not any(contracts is None or CONTRACT_SOURCES[key] in contracts
+                                                  for _, _, contracts in wishes):
+            reason = f"aucun profil actif n’accepte le contrat {CONTRACT_NAMES[CONTRACT_SOURCES[key]]}"
+        if reason:
+            skipped[key] = reason
+        else:
+            useful.append(source)
+    return useful, skipped
 
 
 def wttj_countries_and_languages(profiles):

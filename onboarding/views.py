@@ -166,6 +166,9 @@ def _step_page(request, profile, current, form):
 @login_required
 @require_http_methods(["GET", "POST"])
 def step(request, slug):
+    if slug in flow.REPLACED:
+        # A removed screen (bookmark, old mail): the screen that took its question over, keeping an allowed ?retour=.
+        return redirect(flow.step_url(flow.get_step(flow.REPLACED[slug])) + _return_to(request)[0])
     current = flow.get_step(slug)
     if current is None or current.url_name:  # a screen with its own URL is not served here
         raise Http404
@@ -190,7 +193,7 @@ def _advance(request, profile, current, back=None):
     flow.rewind(profile)
     profile.save(update_fields=["onboarding_step"])
     OnboardingEvent.objects.create(user=request.user, name=events.step(current.slug))
-    if flow.ends_block(current):
+    if flow.ends_block(current, profile):
         request.session[FILED_SESSION_KEY] = current.block.slug
     if back:
         if back == reverse("onboarding:my_search"):
@@ -406,9 +409,15 @@ def _answer_cards(profile, back=flow.SUMMARY):
     rows = summary.answer_rows(profile)
     return [{"block": block,
              "rows": [{"label": label, "text": text, "missing": text == criteria.NOT_ANSWERED,
-                       "url": flow.step_url(flow.edit_screen(key)) + query, "name": _edit_name(key)}
+                       "url": _edit_url(key, query), "name": _edit_name(key)}
                       for key, label, text in rows if flow.card_block(key) == block]}
             for block in flow.BLOCKS]
+
+
+def _edit_url(key, query):
+    """The "Modifier" link of an answer, "" for an answer no screen asks any more (the years of experience)."""
+    screen = flow.edit_screen(key)
+    return flow.step_url(screen) + query if screen else ""
 
 
 def _summary_page(request, profile, correction_form=None, text_form=None, status=200):

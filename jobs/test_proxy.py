@@ -7,7 +7,7 @@ from django.core.management import CommandError, call_command
 from django.test import TestCase, override_settings
 
 from jobs import collect
-from jobs.test_collecte_command import ITEMS, night_record
+from jobs.test_collecte_command import ITEMS, make_profile, night_record
 from jobs.test_scraper import FakeActorMixin, run_stats_record, stats_line
 
 PROXY = "http://proxyuser:s3cretpass@vpn-proxy.internal:8888"
@@ -17,6 +17,10 @@ REQUIRED_MESSAGE = ("SCRAPER_PROXY_URL est vide alors que SCRAPER_PROXY_REQUIRED
 
 
 class ProxyRequiredTests(FakeActorMixin, TestCase):
+    def setUp(self):
+        super().setUp()
+        make_profile()  # without an active profile the night collects nothing
+
     def collect(self, *args):
         out = StringIO()
         error = None
@@ -59,6 +63,10 @@ class ProxyRequiredTests(FakeActorMixin, TestCase):
 
 
 class ActorOutputIsRedactedTests(FakeActorMixin, TestCase):
+    def setUp(self):
+        super().setUp()
+        make_profile()
+
     def collect(self, *args):
         out = StringIO()
         error = None

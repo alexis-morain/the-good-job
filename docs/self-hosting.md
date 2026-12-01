@@ -64,6 +64,7 @@ its values from your shell, or from a `.env` file next to it, which Compose uses
 | `SCRAPER_PROXY_URL` | empty | HTTP proxy the collector goes out by |
 | `SCRAPER_PROXY_REQUIRED` | off | If on, `collecte` refuses to run without the proxy |
 | `SCRAPER_MAX_RESULTS_PER_SOURCE`, `SCRAPER_MAX_MINUTES_PER_SOURCE`, `SCRAPER_TIMEOUT_S` | `1000`, `30`, `5400` | Collector limits |
+| `SCRAPER_VOCAB_MAX_SHARE` | `0.003` | Share of the reference job titles above which a word is left out of the collector's title vocabulary |
 
 Nothing personal is written in the code: the sender, the reply-to address and the publisher's name come from the
 environment, so an instance never writes in someone else's name.

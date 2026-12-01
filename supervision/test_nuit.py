@@ -59,24 +59,23 @@ class StepTableTests(NuitBase):
         return recorder.names
 
     def test_business_monday(self):
-        self.assertEqual(self.names("nuit", MONDAY), ["collecte", "collecte_wttj", "collecte_ciblee",
-                                                      "notation", "purge_offres", "purge_login_codes",
-                                                      "purge_journal", "purge_assistant", "clearsessions",
-                                                      "purge_taskruns"])
+        self.assertEqual(self.names("nuit", MONDAY), ["collecte", "collecte_wttj", "notation", "purge_offres",
+                                                      "purge_login_codes", "purge_journal", "purge_assistant",
+                                                      "clearsessions", "purge_taskruns"])
 
-    def test_saturday_runs_the_targeted_pass_alone_and_adds_the_learned_summary(self):
-        self.assertEqual(self.names("nuit", SATURDAY), ["collecte_ciblee", "purge_offres", "purge_login_codes",
+    def test_saturday_collects_nothing_and_adds_the_learned_summary(self):
+        self.assertEqual(self.names("nuit", SATURDAY), ["purge_offres", "purge_login_codes",
                                                         "purge_journal", "purge_assistant", "clearsessions",
                                                         "purge_taskruns", "synthese_apprise"])
         run = TaskRun.objects.get()
         states = {s["name"]: s["status"] for s in run.steps}
         self.assertEqual((states["collecte"], states["collecte_wttj"], states["notation"]),
                          ("skipped", "skipped", "skipped"))
-        self.assertEqual(states["collecte_ciblee"], "ok")
+        self.assertNotIn("collecte_ciblee", states)  # the targeted pass is gone (plan of 01/12, decision 1)
 
-    def test_sunday_runs_the_targeted_pass_alone(self):
+    def test_sunday_collects_nothing(self):
         names = self.names("nuit", SUNDAY)
-        self.assertEqual(names[0], "collecte_ciblee")
+        self.assertEqual(names[0], "purge_offres")
         self.assertNotIn("collecte", names)
         self.assertNotIn("collecte_wttj", names)
         self.assertNotIn("notation", names)
@@ -87,7 +86,7 @@ class StepTableTests(NuitBase):
 
     def test_holiday_is_a_weekend_for_the_collection(self):
         names = self.names("nuit", HOLIDAY)
-        self.assertEqual(names[:2], ["collecte_ciblee", "purge_offres"])
+        self.assertEqual(names[:2], ["purge_offres", "purge_login_codes"])
 
     def test_saturday_holiday(self):
         names = self.names("nuit", SAT_HOLIDAY)
@@ -150,7 +149,7 @@ class CollectionBudgetTests(NuitBase):
     def test_each_collection_gets_the_same_deadline_and_the_others_none(self):
         recorder, _ = self.night("--date", MONDAY)
         deadline = 1000.0 + 7800
-        for name in ("collecte", "collecte_wttj", "collecte_ciblee"):
+        for name in ("collecte", "collecte_wttj"):
             self.assertEqual(recorder.deadlines[name], deadline)
         self.assertEqual(recorder.deadlines["notation"], "none")
         self.assertEqual(recorder.deadlines["purge_offres"], "none")
@@ -167,10 +166,9 @@ class CollectionBudgetTests(NuitBase):
         self.assertEqual(recorder.names, ["collecte", "notation", "purge_offres", "purge_login_codes",
                                           "purge_journal", "purge_assistant", "clearsessions", "purge_taskruns"])
         steps = self.steps()
-        for name in ("collecte_wttj", "collecte_ciblee"):
-            self.assertEqual(steps[name]["status"], "skipped")
-            self.assertEqual(steps[name]["cause"], "time")  # what the alert reads: a day off has no cause
-            self.assertIn("moins de 5 minutes", steps[name]["output"])
+        self.assertEqual(steps["collecte_wttj"]["status"], "skipped")
+        self.assertEqual(steps["collecte_wttj"]["cause"], "time")  # what the alert reads: a day off has no cause
+        self.assertIn("moins de 5 minutes", steps["collecte_wttj"]["output"])
         self.assertIn("moins de 5 minutes", out)
         self.assertEqual(steps["notation"]["status"], "ok")
         self.assertEqual(TaskRun.objects.get().status, "ok")  # a skipped step is not a failure
@@ -181,20 +179,21 @@ class CollectionBudgetTests(NuitBase):
         self.assertIn("collecte_wttj", recorder.names)
 
     def test_the_skip_is_checked_for_each_collection(self):
-        recorder, _ = self.night("--date", MONDAY, spend={"collecte": 3000, "collecte_wttj": 4600})
+        recorder, _ = self.night("--date", MONDAY, spend={"collecte": 3000})
         self.assertIn("collecte_wttj", recorder.names)
-        self.assertNotIn("collecte_ciblee", recorder.names)
+        recorder, _ = self.night("--date", MONDAY, "--force", spend={"collecte": 7600})
+        self.assertNotIn("collecte_wttj", recorder.names)
 
     def test_a_dry_run_skips_the_collections_anyway(self):
         recorder, _ = self.night("--date", MONDAY, "--dry-run")
         self.assertNotIn("collecte", recorder.names)
 
     def test_the_worst_case_leaves_forty_minutes(self):
-        """Collections at their own caps (5400 + 5400 + 1800 s) never run past the deadline."""
+        """Collections at their own caps (two runs of `collecte`, one of WTTJ: 3 x 5400 s) never run past the
+        deadline."""
         from django.conf import settings
-        total = settings.SCRAPER_TIMEOUT_S * 2 + settings.SCRAPER_TARGETED_TIMEOUT_S
+        total = settings.SCRAPER_TIMEOUT_S * 3
         self.assertGreater(total, slots.collection_budget("nuit").total_seconds())  # why the deadline exists
-        self.assertEqual(settings.SCRAPER_TARGETED_TIMEOUT_S, 1800)
 
 
 class CollectionReportTests(NuitBase):
@@ -210,7 +209,7 @@ class CollectionReportTests(NuitBase):
 
         class Reporting(Recorder):
             def __call__(this, name, *args, **kwargs):
-                if name in ("collecte", "collecte_ciblee"):
+                if name in ("collecte", "collecte_wttj"):
                     kwargs["metrics"].extend(runs if name == "collecte" else runs[:1])
                 return super().__call__(name, *args, **kwargs)
 
@@ -227,11 +226,10 @@ class CollectionReportTests(NuitBase):
         self.assertEqual(step["sources"]["hellowork"], self.LINE)
         self.assertFalse(step["sources"]["codeur"]["cap_reached"])
 
-    def test_the_targeted_pass_is_kept_too_and_the_other_steps_stay_short(self):
+    def test_wttj_is_kept_too_and_the_other_steps_stay_short(self):
         self.nuit("nuit", "--date", MONDAY, recorder=self.recorder())
         steps = self.steps()
-        self.assertEqual(steps["collecte_ciblee"]["peak_mb"], 1500)
-        self.assertIn("collecte_wttj", steps)
+        self.assertEqual(steps["collecte_wttj"]["peak_mb"], 1500)
         self.assertEqual(set(steps["collecte_wttj"]), {"name", "status", "seconds", "error", "output", "peak_mb",
                                                        "sources"})
         self.assertEqual(set(steps["notation"]), {"name", "status", "seconds", "error"})
@@ -265,7 +263,7 @@ class CollectionReportTests(NuitBase):
                 return super().__call__(name, *args, **kwargs)
 
         self.nuit("nuit", "--date", MONDAY, recorder=Spy())
-        self.assertTrue(seen["collecte_ciblee"])
+        self.assertTrue(seen["collecte_wttj"])
         self.assertFalse(seen["notation"])
 
     def test_the_tableau_does_not_show_the_report(self):
@@ -293,7 +291,7 @@ class JournalTests(NuitBase):
         self.assertEqual(states["collecte"]["status"], "failed")
         self.assertIn("n’est pas installé", states["collecte"]["error"])
         self.assertEqual([name for name, step in states.items() if step["status"] == "ok"],
-                         ["collecte_wttj", "collecte_ciblee", "notation", "purge_offres", "purge_login_codes", "purge_journal",
+                         ["collecte_wttj", "notation", "purge_offres", "purge_login_codes", "purge_journal",
                           "purge_assistant", "clearsessions", "purge_taskruns"])
 
     def test_failure_does_not_stop_the_next_steps(self):

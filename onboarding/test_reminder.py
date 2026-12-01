@@ -74,7 +74,7 @@ class DueTests(ReminderTestCase):
 
     def test_the_last_event_counts_not_the_first(self):
         user = self.person()
-        OnboardingEvent.objects.create(user=user, name=events.step("contrats"), created_at=NOW - dt.timedelta(hours=1))
+        OnboardingEvent.objects.create(user=user, name=events.step("conditions"), created_at=NOW - dt.timedelta(hours=1))
         self.assertEqual(self.due_users(), [])
 
     def test_the_day_before_is_counted_in_paris_time(self):
@@ -88,7 +88,7 @@ class DueTests(ReminderTestCase):
 
     def test_minutes_left_come_from_the_flow(self):
         user = self.person(step="lieu")
-        self.assertEqual(reminder.minutes_left(user.profile), flow.minutes_left("contrats", user.profile))
+        self.assertEqual(reminder.minutes_left(user.profile), flow.minutes_left("conditions", user.profile))
 
 
 class SendTests(ReminderTestCase):
@@ -105,7 +105,7 @@ class SendTests(ReminderTestCase):
         self.assertNotIn("nora@example.fr", output)
         self.assertEqual(len(django_mail.outbox), 1)
         message = django_mail.outbox[0]
-        minutes = flow.minutes_left("structures", user.profile)
+        minutes = flow.minutes_left("preferences", user.profile)
         self.assertRegex(message.subject, rf"^\d{{3}} \d{{3}} : il vous reste {minutes} minutes sur The Good Job$")
         code = message.subject[:7]
         self.assertEqual(message.to, ["nora@example.fr"])
@@ -131,7 +131,8 @@ class SendTests(ReminderTestCase):
         link = re.search(r"https://tri\.example\.fr(/connexion/lien/[^/\s]+/)", django_mail.outbox[0].body).group(1)
         response = self.client.post(link)
         self.assertRedirects(response, "/demarrer/", fetch_redirect_response=False)
-        self.assertEqual(self.client.get("/demarrer/").context["step"].slug, "structures")
+        # "valeurs" is a screen of the old questionnaire: the person resumes at the one that replaced it.
+        self.assertEqual(self.client.get("/demarrer/").context["step"].slug, "preferences")
 
     def test_codes_are_issued_through_the_sign_in_rules(self):
         self.person()
@@ -208,7 +209,7 @@ class SendTests(ReminderTestCase):
         self.assertEqual(len(django_mail.outbox), 1)
         # Even if the person comes back and leaves again: the day after, still nothing.
         user = User.objects.get(email="nora@example.fr")
-        OnboardingEvent.objects.create(user=user, name=events.step("contrats"), created_at=NOW)
+        OnboardingEvent.objects.create(user=user, name=events.step("conditions"), created_at=NOW)
         self.assertEqual(self.due_users(NOW + dt.timedelta(days=1)), [])
 
     def test_sign_in_limits_refuse_the_code_and_the_mail(self):
@@ -258,7 +259,7 @@ class SendTests(ReminderTestCase):
         user = self.person()
         with self.due_now():
             output = self.run_command("--dry-run")
-        minutes = flow.minutes_left("contrats", user.profile)
+        minutes = flow.minutes_left("conditions", user.profile)
         self.assertIn(f"Relance à envoyer : utilisateur {user.pk}, {minutes} min restantes", output)
         self.assertIn("1 relance(s) à envoyer, aucune envoyée (--dry-run).", output)
         self.assertEqual(django_mail.outbox, [])

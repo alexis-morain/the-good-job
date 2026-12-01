@@ -15,9 +15,13 @@ class ActorSource(NamedTuple):
 ATS_PLATFORMS = frozenset({"greenhouse", "ashby", "lever", "workday", "smartrecruiters", "workable", "personio",
                            "rippling", "recruitee"})
 
-# The big general sources, read twice a night (plan of 29/11): broadly under a low cap, then by title keywords of the
-# active profiles (`collecte_ciblee`).
-TARGETED_SOURCES = ("hellowork", "meteojob", "eures", "la_bonne_alternance", "beetween", "ats")
+# Sources that serve one kind of offer only (plans/2026-12-01-collecte-essentielle.md, decision 2): they run only when
+# an active profile can receive it. Missions: a profile that takes `mission` or `both` offers. The others: a profile
+# that ticked the contract (a key of onboarding.criteria.CONTRACTS) the source publishes.
+MISSION_SOURCES = frozenset({"collective", "codeur", "free_work", "freelance_informatique"})
+CONTRACT_SOURCES = {"service_civique": "service_civique", "la_bonne_alternance": "alternance"}
+# What each of them is called in the report of the night when no profile asks for it.
+CONTRACT_NAMES = {"service_civique": "service civique", "alternance": "alternance"}
 
 ACTOR_SOURCES = [
     ActorSource("wttj", "Welcome to the Jungle", "https://www.welcometothejungle.com", []),

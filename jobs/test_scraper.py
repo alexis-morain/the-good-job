@@ -78,6 +78,13 @@ class BuildInputTests(SimpleTestCase):
         self.assertEqual(actor_input["titleKeywords"], ["comptable", "chef de projet"])
         self.assertEqual(actor_input["registryKey"], scraper.REGISTRY_KEY)
 
+    def test_title_keywords_never_become_searches_on_the_sites(self):
+        # plan of 01/12, decision 6: with hundreds of words, the sources read their lists by date and the actor
+        # filters the titles; `searchTerms` present and empty says so.
+        self.assertNotIn("searchTerms", scraper.build_input(["hellowork"]))
+        self.assertNotIn("searchTerms", scraper.build_input(["hellowork"], title_keywords=[]))
+        self.assertEqual(scraper.build_input(["hellowork"], title_keywords=["seo"])["searchTerms"], [])
+
 
     def test_nightly_input(self):
         self.assertEqual(scraper.build_input(["wttj", "eures"]), {

@@ -153,10 +153,10 @@ class ScreenTests(CVTestCase):
         self.assertIn("Je rédige ce que j’ai compris", self.client.get(SUMMARY).content.decode())
 
     def test_cannot_be_opened_before_the_words(self):
-        Profile.objects.filter(user=self.user).update(onboarding_step="structures")
+        Profile.objects.filter(user=self.user).update(onboarding_step="preferences")
         self.assertRedirects(self.client.get(CV_URL), url("mots"))
         self.assertRedirects(self.client.post(CV_URL, {"action": "continue"}), url("mots"))
-        self.assertEqual(self.profile.onboarding_step, "structures")
+        self.assertEqual(self.profile.onboarding_step, "preferences")
 
     def test_sign_in_resumes_on_the_cv_screen(self):
         response = self.client.get(START)

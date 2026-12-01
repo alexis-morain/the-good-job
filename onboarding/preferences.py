@@ -3,7 +3,7 @@
 Schema, version 1. A missing key means the screen was not answered ("Non renseigné").
 
     {"version": 1,
-     "values": [value code, ...],                     # 1 to 3, see choices.VALUES
+     "values": [value code, ...],                     # 0 to 3, see choices.VALUES; [] means "none in particular"
      "jobs": [{"custom": str} | job code, ...],       # the 1 to 3 postes typed on the search screen, then the job
                                                       # chips picked before them (5 at most, see choices.job_codes())
      "structures": [structure code, ...],             # 0 to 5, see choices.STRUCTURES; [] means "none in particular"
@@ -40,7 +40,7 @@ _ALL_JOBS = {code for code, _ in rome.PROFESSIONAL_DOMAINS} | {code for items in
 _ALL_STRUCTURES = {code for code, _ in choices.STRUCTURES}
 _ALL_SECTORS = {code for code, _ in choices.SECTORS}
 _LISTS = {  # key: (allowed codes, minimum, maximum)
-    "values": ({code for code, _ in choices.VALUES}, 1, MAX_VALUES),
+    "values": ({code for code, _ in choices.VALUES}, 0, MAX_VALUES),
     "jobs": (_ALL_JOBS, 1, MAX_POSTES + MAX_JOBS),
     "structures": (_ALL_STRUCTURES, 0, MAX_STRUCTURES),
     "sectors": (_ALL_SECTORS, 0, MAX_SECTORS),

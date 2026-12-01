@@ -24,9 +24,6 @@ NIGHT = [
     Step("collecte", business_only=True, dry_run="skip", keeps_report=True),
     # WTTJ by job category (plan of 06/11)
     Step("collecte_wttj", business_only=True, dry_run="skip", keeps_report=True),
-    # The big general sources by title keywords of the active profiles (plan of 29/11): every night, weekends
-    # included, when it is the only collection.
-    Step("collecte_ciblee", dry_run="skip", keeps_report=True),
     Step("notation", business_only=True),
     Step("purge_offres"),
     Step("purge_login_codes"),

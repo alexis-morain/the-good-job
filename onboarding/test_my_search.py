@@ -14,13 +14,8 @@ SAVED = "Modifications enregistrées."
 
 
 EXCLUDE_POST = {**prefixed("lieu", {**CULTURE["lieu"], "distance": "60"}),
-                **prefixed("contrats", CULTURE["contrats"]),
-                **prefixed("mots-cles", CULTURE["mots-cles"]),
-                **prefixed("remuneration", {"floor": "26000", "unit": "year"}),
-                **prefixed("temps", CULTURE["temps"]),
-                **prefixed("experience", CULTURE["experience"])}
-PREFER_POST = {**prefixed("valeurs", {"values": ["team"]}),
-               **prefixed("structures", {"structures": ["culture"], "sectors": ["retail"]})}
+                **prefixed("conditions", {**CULTURE["conditions"], "floor": "26000"})}
+PREFER_POST = prefixed("preferences", {"values": ["team"], "structures": ["culture"], "sectors": ["retail"]})
 # Precise the poste: the banner of the accounts from before the postes (plan of 26/10, 3.4).
 NO_POSTE = "Précisez le poste que vous cherchez"
 
@@ -59,7 +54,12 @@ class MySearchTests(FinishedTestCase):
         self.assertIn(f'href="{url("lieu")}?retour=ma-recherche"', pink)
         self.assertIn(f'href="{url("recherche")}?retour=ma-recherche"', pink)
         self.assertIn("Le sens du travail, l’équipe", blue)
-        self.assertIn(f'href="{url("valeurs")}?retour=ma-recherche"', blue)
+        self.assertIn(f'href="{url("preferences")}?retour=ma-recherche"', blue)
+        for key in ("contrats", "mots-cles", "remuneration", "temps", "experience", "valeurs", "structures"):
+            self.assertNotIn(f'href="{url(key)}', html)  # no link to a removed screen
+        for slug in ("conditions", "recherche"):
+            self.assertIn(f'href="{url(slug)}?retour=ma-recherche"', pink)
+        self.assertIn("Mots-clés du titre", pink)
         self.assertIn("Un poste où je parle aux publics.", yellow)
         self.assertIn(f'href="{url("cv")}?retour=ma-recherche"', yellow)
         for tone, slug in (("pink", "exclude"), ("blue", "prefer"), ("yellow", "words")):
@@ -153,8 +153,7 @@ class MySearchTests(FinishedTestCase):
 
 class BlockPageTests(FinishedTestCase):
     def test_each_block_gathers_its_screens_with_prefixes(self):
-        expected = {"exclude": ["lieu", "contrats", "mots-cles", "remuneration", "temps", "experience"],
-                    "prefer": ["valeurs", "structures"], "words": ["mots"]}
+        expected = {"exclude": ["lieu", "conditions"], "prefer": ["preferences"], "words": ["mots"]}
         for slug, screens in expected.items():
             with self.subTest(block=slug):
                 response = self.client.get(block_url(slug))
@@ -185,12 +184,12 @@ class BlockPageTests(FinishedTestCase):
         self.assertEqual(criteria["location"]["distance"], "60")
         self.assertEqual(criteria["pay"]["floor"], 26000)
         self.assertEqual(criteria["contracts"]["values"], ["cdi", "cdd"])
-        self.assertFalse(criteria["experience"]["strict"])
+        self.assertEqual(criteria["hours"], {"value": "full", "strict": True})
         html = self.page(MY_SEARCH)
         self.assertIn(SAVED, html)
         self.assertIn("26 000 € brut par an au moins", self.card(html, "pink"))
         self.assertEqual(self.profile.summary_status, SummaryStatus.READY)  # block 1 leaves part B alone
-        for slug in ("lieu", "contrats", "mots-cles", "remuneration", "temps", "experience"):
+        for slug in ("lieu", "conditions"):
             self.assertIn(events.step(slug), self.event_names())
 
     def test_saving_the_preferences_makes_the_summary_stale(self):
@@ -204,7 +203,7 @@ class BlockPageTests(FinishedTestCase):
         self.update(weighted_preferences={**self.profile.weighted_preferences, "jobs": CULTURE_JOBS + ["E11"]})
         response = self.client.get(block_url("prefer"))
         self.assertEqual([section["step"].slug for section in response.context["sections"]],
-                         ["valeurs", "metiers", "structures"])
+                         ["metiers", "preferences"])
         self.client.post(block_url("prefer"), {**PREFER_POST, **prefixed("metiers", {"jobs": ["mediation"]})})
         self.assertEqual(self.profile.weighted_preferences["jobs"], CULTURE_JOBS + ["mediation"])
         self.assertEqual(self.profile.summary_status, SummaryStatus.STALE)
@@ -215,15 +214,15 @@ class BlockPageTests(FinishedTestCase):
 
     def test_one_invalid_screen_saves_nothing(self):
         before = self.profile.hard_criteria
-        data = {**EXCLUDE_POST, "contrats-contracts": [], "remuneration-floor": "12"}
+        data = {**EXCLUDE_POST, "conditions-contracts": [], "conditions-floor": "12"}
         response = self.client.post(block_url("exclude"), data)
         self.assertEqual(response.status_code, 200)
         self.assertEqual(self.profile.hard_criteria, before)
         html = response.content.decode()
         self.assertIn('class="error-summary"', html)
         self.assertEqual(html.count('class="error-summary"'), 1)
-        self.assertIn('href="#id_contrats-contracts_0"', html)
-        self.assertIn('href="#id_remuneration-floor"', html)
+        self.assertIn('href="#id_conditions-contracts_0"', html)
+        self.assertIn('href="#id_conditions-floor"', html)
         self.assertIn("Cochez au moins un contrat.", html)
         self.assertIn("Indiquez un salaire brut annuel entre", html)
         self.assertIn('value="60"', html)  # what was typed stays
@@ -231,11 +230,11 @@ class BlockPageTests(FinishedTestCase):
 
     def test_saving_a_block_rewinds_when_a_later_answer_is_gone(self):
         prefs = dict(self.profile.weighted_preferences)
-        del prefs["values"]
+        del prefs["structures"]
         self.update(weighted_preferences=prefs)
         self.client.post(block_url("exclude"), EXCLUDE_POST)
-        self.assertEqual(self.profile.onboarding_step, "experience")
-        self.assertRedirects(self.client.get(MY_SEARCH), url("valeurs"), fetch_redirect_response=False)
+        self.assertEqual(self.profile.onboarding_step, "conditions")
+        self.assertRedirects(self.client.get(MY_SEARCH), url("preferences"), fetch_redirect_response=False)
 
     def test_unknown_block(self):
         self.assertEqual(self.client.get(block_url("cv")).status_code, 404)

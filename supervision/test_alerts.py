@@ -128,7 +128,7 @@ class FailedStepTests(AlertCase):
 class CollectionTimeTests(AlertCase):
     """A collection that did not get its time, or that the clock stopped, is an alert of its own (review of lot A)."""
 
-    def time_skip(self, name="collecte_ciblee"):
+    def time_skip(self, name="collecte_wttj"):
         return {**step(name, "skipped"), "cause": "time", "output": "ignorée : moins de 5 minutes avant l’heure limite"}
 
     def reasons(self, steps, outputs=None):
@@ -136,9 +136,9 @@ class CollectionTimeTests(AlertCase):
 
     def test_a_collection_skipped_for_want_of_time_alerts(self):
         problems = self.reasons([self.time_skip(), step("notation")])
-        self.assertEqual(list(problems), ["no_time:collecte_ciblee"])
-        self.assertIn("faute de temps", problems["no_time:collecte_ciblee"]["label"])
-        self.assertIn("collecte_ciblee", problems["no_time:collecte_ciblee"]["label"])
+        self.assertEqual(list(problems), ["no_time:collecte_wttj"])
+        self.assertIn("faute de temps", problems["no_time:collecte_wttj"]["label"])
+        self.assertIn("collecte_wttj", problems["no_time:collecte_wttj"]["label"])
 
     def test_a_collection_skipped_on_a_day_off_does_not(self):
         self.assertEqual(self.reasons([step("collecte", "skipped"), step("collecte_wttj", "skipped")]), {})

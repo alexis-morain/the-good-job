@@ -24,52 +24,43 @@ def url(slug):
 # Their domains come from the postes typed (ROME titles: K, E, M17, M18), and D from the families of the fallback.
 CULTURE = {
     "recherche": {"job_1": "Médiatrice culturelle", "job_2": "Chargée de communication",
-                  "job_3": "  Régisseuse   son ", "offer_kind": "job", "career_change": "no"},
+                  "job_3": "  Régisseuse   son ", "offer_kind": "job", "include": "", "exclude": "stage,  Stage "},
     "lieu": {"city_1": "Lyon", "city_1_insee": "69123", "city_1_department": "69", "city_1_region": "84",
              "distance": "30", "remote": "hybrid"},
-    "contrats": {"contracts": ["cdi", "cdd"]},
-    "mots-cles": {"include": "", "exclude": "stage,  Stage "},
-    "remuneration": {"floor": "24000", "unit": "year"},
-    "temps": {"hours": "full"},
-    "experience": {"experience": "1_2", "preference": "on"},
+    "conditions": {"contracts": ["cdi", "cdd"], "hours": "full", "floor": "24000", "unit": "year"},
 }
 CULTURE_CRITERIA = {
     "version": 1,
     "offer_kind": "job",
+    "keywords": {"include": [], "exclude": ["stage"], "strict": True},
     "location": {"cities": [{"name": "Lyon", "insee": "69123", "department": "69", "region": "84"}],
                  "distance": "30", "remote": "hybrid", "strict": True},
     "contracts": {"values": ["cdi", "cdd"], "strict": True},
-    "keywords": {"include": [], "exclude": ["stage"], "strict": True},
-    "pay": {"floor": 24000, "unit": "year", "strict": True},
     "hours": {"value": "full", "strict": True},
-    "experience": {"value": "1_2", "strict": False},
+    "pay": {"floor": 24000, "unit": "year", "strict": True},
 }
 GROWTH = {
     "recherche": {"job_1": "Responsable marketing", "job_2": "Business developer", "domains": ["D"],
-                  "offer_kind": "mission", "career_change": "yes", "previous_job": "Professeure de lettres"},
-    "lieu": {"city_1": "", "distance": "city", "remote": "full_remote", "preference": "on"},
-    "contrats": {"contracts": ["freelance"]},
-    "mots-cles": {"include": "growth, marketing", "exclude": ""},
-    "remuneration": {"floor": "450", "unit": "day", "preference": "on"},
+                  "offer_kind": "mission", "career_change": "on", "previous_job": "Professeure de lettres",
+                  "include": "growth, marketing", "exclude": ""},
+    "lieu": {"city_1": "", "distance": "city", "remote": "full_remote"},
+    "conditions": {"contracts": ["freelance"], "hours": "part_ok", "floor": "450", "unit": "day"},
     "missions": {"duration": "3", "intermediary": "direct"},
-    "temps": {"hours": "part_ok"},
-    "experience": {"experience": "3_4"},
 }
 GROWTH_CRITERIA = {
     "version": 1,
     "offer_kind": "mission",
-    "location": {"cities": [], "distance": "city", "remote": "full_remote", "strict": False},
-    "contracts": {"values": ["freelance"], "strict": True},
     "keywords": {"include": ["growth", "marketing"], "exclude": [], "strict": True},
-    "pay": {"floor": 450, "unit": "day", "strict": False},
-    "mission": {"duration": "3", "intermediary": "direct"},
+    "location": {"cities": [], "distance": "city", "remote": "full_remote", "strict": True},
+    "contracts": {"values": ["freelance"], "strict": True},
     "hours": {"value": "part_ok", "strict": True},
-    "experience": {"value": "3_4", "strict": True},
+    "pay": {"floor": 450, "unit": "day", "strict": True},
+    "mission": {"duration": "3", "intermediary": "direct"},
 }
 # Blocks 2 and 3, after the block 1 answers above.
 CULTURE_REST = {
-    "valeurs": {"values": ["team", "meaning"]},
-    "structures": {"structures": ["culture", "association_ess"], "sectors": ["culture_media"]},
+    "preferences": {"values": ["team", "meaning"], "structures": ["culture", "association_ess"],
+                    "sectors": ["culture_media"]},
     "mots": {"seek_text": "Un poste où je parle aux publics.", "refuse_text": ""},
     "cv": {"action": "continue"},  # "Passer cette étape"
 }
@@ -78,8 +69,7 @@ CULTURE_JOBS = [{"custom": "Médiatrice culturelle"}, {"custom": "Chargée de co
 CULTURE_PREFERENCES = {"version": 1, "jobs": CULTURE_JOBS, "values": ["meaning", "team"],
                        "structures": ["association_ess", "culture"], "sectors": ["culture_media"]}
 GROWTH_REST = {
-    "valeurs": {"values": ["autonomy"]},
-    "structures": {},
+    "preferences": {"values": ["autonomy"]},
     "mots": {"seek_text": "", "refuse_text": "Les postes payés uniquement à la commission."},
     "cv": {"action": "continue"},
 }
@@ -87,30 +77,25 @@ GROWTH_PREFERENCES = {"version": 1, "values": ["autonomy"],
                       "jobs": [{"custom": "Responsable marketing"}, {"custom": "Business developer"}], "structures": [],
                       "sectors": []}
 OTHER_FULL = {
-    "recherche": {"job_1": "Développeuse web", "offer_kind": "both", "career_change": "no"},
+    "recherche": {"job_1": "Développeuse web", "offer_kind": "both"},
     "lieu": {"city_1": "Nantes", "distance": "60", "remote": "any"},
-    "contrats": {"contracts": ["cdi", "freelance"]},
-    "mots-cles": {},
-    "remuneration": {"floor": "500", "unit": "day"},
+    "conditions": {"contracts": ["cdi", "freelance"], "hours": "full", "floor": "500", "unit": "day"},
     "missions": {"duration": "any", "intermediary": "any"},
-    "temps": {"hours": "full"},
-    "experience": {"experience": "5_9"},
-    "valeurs": {"values": ["autonomy", "learning"]},
-    "structures": {"structures": ["company", "startup"], "sectors": ["consulting", "digital"]},
+    "preferences": {"values": ["autonomy", "learning"], "structures": ["company", "startup"],
+                    "sectors": ["consulting", "digital"]},
     "mots": {"seek_text": "Une équipe produit, du code en production chaque semaine.", "refuse_text": ""},
     "cv": {"action": "continue"},
 }
 OTHER_CRITERIA = {
     "version": 1,
     "offer_kind": "both",
+    "keywords": {"include": [], "exclude": [], "strict": True},
     "location": {"cities": [{"name": "Nantes", "insee": "", "department": "", "region": ""}],
                  "distance": "60", "remote": "any", "strict": True},
     "contracts": {"values": ["cdi", "freelance"], "strict": True},
-    "keywords": {"include": [], "exclude": [], "strict": True},
+    "hours": {"value": "full", "strict": True},
     "pay": {"floor": 500, "unit": "day", "strict": True},
     "mission": {"duration": "any", "intermediary": "any"},
-    "hours": {"value": "full", "strict": True},
-    "experience": {"value": "5_9", "strict": True},
 }
 OTHER_PREFERENCES = {"version": 1, "values": ["learning", "autonomy"], "jobs": [{"custom": "Développeuse web"}],
                      "structures": ["company", "startup"], "sectors": ["digital", "consulting"]}
@@ -173,13 +158,36 @@ class StartTests(QuestionnaireTestCase):
         self.assertTrue(Profile.objects.filter(user=self.user).exists())
 
     def test_resume_after_signing_out_and_in_again(self):
-        self.walk(CULTURE, until="contrats")
+        self.walk(CULTURE, until="lieu")
         self.client.logout()
         self.client.force_login(self.user)
-        self.resumes_at("mots-cles")
+        self.resumes_at("conditions")
 
     def test_unknown_screen_is_404(self):
         self.assertEqual(self.client.get(url("salaire")).status_code, 404)
+
+    def test_a_removed_screen_redirects_to_the_one_that_replaced_it(self):
+        """Plan of 01/12, D4: a bookmark or an old mail still lands somewhere, 302, whoever opens it."""
+        for old, new in (("contrats", "conditions"), ("temps", "conditions"), ("remuneration", "conditions"),
+                         ("valeurs", "preferences"), ("structures", "preferences"), ("experience", "preferences"),
+                         ("mots-cles", "recherche")):
+            with self.subTest(old=old):
+                response = self.client.get(url(old))
+                self.assertEqual((response.status_code, response["Location"]), (302, url(new)))
+
+    def test_a_removed_screen_keeps_an_allowed_return_and_drops_any_other(self):
+        for retour, kept in (("ma-recherche", "?retour=ma-recherche"), ("synthese", "?retour=synthese"),
+                             ("https://evil.example/", ""), ("", "")):
+            with self.subTest(retour=retour):
+                response = self.client.get(url("contrats"), {"retour": retour})
+                self.assertEqual(response["Location"], url("conditions") + kept)
+
+    def test_a_removed_screen_is_never_a_404_nor_a_way_to_skip_ahead(self):
+        response = self.client.get(url("experience"))
+        self.assertRedirects(response, url("preferences"), fetch_redirect_response=False)
+        self.assertRedirects(self.client.get(url("preferences")), url("recherche"))  # not opened yet: resume
+        self.assertEqual(self.client.post(url("contrats"), {"contracts": ["cdi"]}).status_code, 302)
+        self.assertNotIn("contracts", self.profile.hard_criteria)
 
 
 class WalkThroughTests(QuestionnaireTestCase):
@@ -190,7 +198,7 @@ class WalkThroughTests(QuestionnaireTestCase):
         profile = self.profile
         self.assertEqual(profile.hard_criteria, CULTURE_CRITERIA)
         self.assertEqual(criteria.normalize(profile.hard_criteria), profile.hard_criteria)
-        self.assertEqual(profile.onboarding_step, "experience")
+        self.assertEqual(profile.onboarding_step, "conditions")
         self.assertEqual(profile.domains, ["E", "K"])
         self.assertFalse(profile.career_change)
 
@@ -221,16 +229,16 @@ class WalkThroughTests(QuestionnaireTestCase):
 
     def test_summary_and_end_before_their_turn_redirect_to_resume(self):
         self.walk(CULTURE, until="lieu")
-        self.assertRedirects(self.client.get(SUMMARY), url("contrats"))
-        self.assertRedirects(self.client.get(END), url("contrats"))
+        self.assertRedirects(self.client.get(SUMMARY), url("conditions"))
+        self.assertRedirects(self.client.get(END), url("conditions"))
 
 
 class NavigationTests(QuestionnaireTestCase):
     def test_jumping_ahead_is_refused(self):
-        self.assertRedirects(self.client.get(url("contrats")), url("recherche"))
+        self.assertRedirects(self.client.get(url("conditions")), url("recherche"))
         self.walk(CULTURE, until="recherche")
-        self.assertRedirects(self.client.get(url("remuneration")), url("lieu"))
-        response = self.post("temps", CULTURE["temps"])
+        self.assertRedirects(self.client.get(url("conditions")), url("lieu"))
+        response = self.post("conditions", CULTURE["conditions"])
         self.assertRedirects(response, url("lieu"))
         self.assertNotIn("hours", self.profile.hard_criteria)
 
@@ -248,10 +256,11 @@ class NavigationTests(QuestionnaireTestCase):
         self.assertRegex(lieu, r'name="city_1"[^>]*value="Lyon"|value="Lyon"[^>]*name="city_1"')
         self.assertRegex(lieu, r'value="69123"')
         self.assertRegex(lieu, r'value="hybrid"[^>]*checked')
-        self.assertRegex(self.html("contrats"), r'value="cdd"[^>]*checked')
-        self.assertNotRegex(self.html("contrats"), r'value="cdd_projet"[^>]*checked')
-        self.assertRegex(self.html("remuneration"), r'value="24000"')
-        self.assertRegex(self.html("experience"), r'name="preference"[^>]*checked')
+        conditions = self.html("conditions")
+        self.assertRegex(conditions, r'value="cdd"[^>]*checked')
+        self.assertNotRegex(conditions, r'value="cdd_projet"[^>]*checked')
+        self.assertRegex(conditions, r'value="24000"')
+        self.assertRegex(conditions, r'value="full"[^>]*checked')
         recherche = self.html("recherche")
         self.assertRegex(recherche, r'name="job_2" value="Chargée de communication"')
         self.assertRegex(recherche, r'value="job"[^>]*checked')
@@ -259,9 +268,9 @@ class NavigationTests(QuestionnaireTestCase):
     def test_editing_an_earlier_screen_keeps_the_progress(self):
         self.walk(CULTURE)
         response = self.post("lieu", {**CULTURE["lieu"], "city_1": "Nantes", "city_1_insee": "44109"})
-        self.assertRedirects(response, url("contrats"), fetch_redirect_response=False)
+        self.assertRedirects(response, url("conditions"), fetch_redirect_response=False)
         profile = self.profile
-        self.assertEqual(profile.onboarding_step, "experience")
+        self.assertEqual(profile.onboarding_step, "conditions")
         self.assertEqual(profile.hard_criteria["location"]["cities"][0]["name"], "Nantes")
         self.assertEqual(profile.hard_criteria["pay"], CULTURE_CRITERIA["pay"])
 
@@ -272,7 +281,13 @@ class NavigationTests(QuestionnaireTestCase):
 
 class SearchScreenTests(QuestionnaireTestCase):
     def fallback(self, html):
-        return html[html.index('<details class="fallback"'):html.index("</details>", html.index('class="fallback"'))]
+        return self.fold(html, "Je ne trouve pas mon poste")
+
+    def fold(self, html, label):
+        """The <details> folded under `label`, from its opening tag."""
+        end = html.index(f"<summary>{label}")
+        start = html.rindex("<details", 0, end)
+        return html[start:html.index("</details>", end)]
 
     def test_title_three_postes_with_suggestions_and_the_families_folded(self):
         html = self.html("recherche")
@@ -309,7 +324,7 @@ class SearchScreenTests(QuestionnaireTestCase):
         errors = self.errors("recherche", {})
         self.assertEqual(errors["job_1"], ["Indiquez le poste que vous cherchez, par exemple comptable."])
         self.assertEqual(errors["offer_kind"], ["Choisissez un poste salarié, des missions, ou les deux."])
-        self.assertIn("career_change", errors)
+        self.assertNotIn("career_change", errors)  # an unticked box is an answer: no change of career
         self.assertNotIn("domains", errors)
 
     def test_a_second_poste_alone_is_enough(self):
@@ -323,7 +338,7 @@ class SearchScreenTests(QuestionnaireTestCase):
         self.assertEqual(response.context["form"].errors["domains"], [
             "Je ne reconnais pas ce poste. Choisissez la famille de votre métier ci-dessous."])
         html = response.content.decode()
-        self.assertRegex(html, r'<details class="fallback" open>')
+        self.assertRegex(self.fallback(html), r'^<details class="fallback" open>')
         self.post("recherche", {**GROWTH["recherche"], "job_1": "Business developer", "job_2": ""})
         self.assertEqual(self.profile.domains, ["D"])
         self.assertEqual(self.profile.weighted_preferences["jobs"], [{"custom": "Business developer"}])
@@ -332,7 +347,7 @@ class SearchScreenTests(QuestionnaireTestCase):
         self.walk(GROWTH, until="recherche")
         self.assertEqual(self.profile.domains, ["D", "M17"])
         fallback = self.fallback(self.html("recherche"))
-        self.assertRegex(fallback, r'<details class="fallback" open>')
+        self.assertRegex(fallback, r'^<details class="fallback" open>')
         self.assertRegex(fallback, r'value="D"[^>]*checked')
         self.assertNotRegex(fallback, r'value="M17"[^>]*checked')  # given by the poste typed
 
@@ -360,7 +375,7 @@ class SearchScreenTests(QuestionnaireTestCase):
         html = self.html("recherche")
         self.assertRegex(html, r'name="job_1" value="Médiatrice culturelle"')
         self.assertRegex(html, r'name="job_3" value="Régisseuse son"')
-        self.assertRegex(html, r'<details class="fallback">')
+        self.assertRegex(self.fallback(html), r'^<details class="fallback">')
         self.assertRegex(html, r'value="job"[^>]*checked')
 
     def test_an_account_from_before_the_postes_keeps_its_domains(self):
@@ -368,9 +383,9 @@ class SearchScreenTests(QuestionnaireTestCase):
         fallback, open, until a poste is typed."""
         self.walk(CULTURE, until="lieu")
         Profile.objects.filter(user=self.user).update(domains=["E", "K"], weighted_preferences={"version": 1})
-        self.resumes_at("contrats")
+        self.resumes_at("conditions")
         fallback = self.fallback(self.html("recherche"))
-        self.assertRegex(fallback, r'<details class="fallback" open>')
+        self.assertRegex(fallback, r'^<details class="fallback" open>')
         self.assertRegex(fallback, r'value="E"[^>]*checked')
         self.assertRegex(fallback, r'value="K"[^>]*checked')
 
@@ -388,73 +403,112 @@ class SearchScreenTests(QuestionnaireTestCase):
         Profile.objects.filter(user=self.user).update(domains=[], onboarding_step="")
         html = self.html("recherche")
         self.assertRegex(html, r'name="offer_kind" value="mission"[^>]*checked')
-        self.assertRegex(html, r'name="career_change" value="yes"[^>]*checked')
+        self.assertRegex(html, r'name="career_change"[^>]*checked')
         self.assertRegex(html, r'name="job_1" value="Responsable marketing"')
 
     def test_the_offer_kind_is_saved_for_every_domain(self):
-        self.post("recherche", {"job_1": "Infirmier en soins généraux", "offer_kind": "mission",
-                                "career_change": "no"})
+        self.post("recherche", {"job_1": "Infirmier en soins généraux", "offer_kind": "mission"})
         self.assertEqual(self.profile.domains, ["J"])
-        self.assertEqual(self.profile.hard_criteria, {"version": 1, "offer_kind": "mission"})
+        self.assertEqual(self.profile.hard_criteria, {
+            "version": 1, "offer_kind": "mission", "keywords": {"include": [], "exclude": [], "strict": True}})
 
     def test_career_change_needs_the_previous_job(self):
-        errors = self.errors("recherche", {**CULTURE["recherche"], "career_change": "yes"})
+        errors = self.errors("recherche", {**CULTURE["recherche"], "career_change": "on"})
         self.assertIn("previous_job", errors)
 
     def test_no_career_change_clears_the_previous_job(self):
         self.walk(GROWTH, until="recherche")
-        self.post("recherche", {**GROWTH["recherche"], "career_change": "no"})
+        recherche = {key: value for key, value in GROWTH["recherche"].items() if key != "career_change"}
+        self.post("recherche", recherche)
+        self.assertFalse(self.profile.career_change)
         self.assertEqual(self.profile.previous_job, "")
 
     def test_only_the_previous_job_is_marked_for_the_script(self):
         html = self.html("recherche")
-        self.assertEqual(re.findall(r'data-show-when="([^"]+)"', html), ["career_change=yes"])
+        self.assertEqual(re.findall(r'data-show-when="([^"]+)"', html), ["career_change=on"])
         self.assertNotRegex(html, r'id="field-offer_kind"[^>]*hidden')
 
+    def test_the_change_of_career_and_the_title_words_are_folded_and_optional(self):
+        html = self.html("recherche")
+        change = self.fold(html, "Je change de métier")
+        self.assertNotIn(" open", change[:change.index(">")])
+        self.assertIn("Oui, je change de métier", change)
+        self.assertIn("Votre métier actuel ou le dernier", change)
+        words = self.fold(html, "Mots à exiger ou à écarter dans le titre")
+        self.assertNotIn(" open", words[:words.index(">")])
+        self.assertIn("Mots à exiger", words)
+        self.assertIn("Mots à écarter", words)
+        self.assertNotIn("exploration", html)
+        # Both are optional: the screen validates without them, and a change of career is "no".
+        self.assertEqual(self.post("recherche", {"job_1": "Comptable", "offer_kind": "job"}).status_code, 302)
+        self.assertFalse(self.profile.career_change)
+
+    def test_a_folded_group_that_holds_an_answer_is_open(self):
+        self.walk(GROWTH, until="recherche")
+        html = self.html("recherche")
+        self.assertRegex(self.fold(html, "Je change de métier"), r"^<details class=\"fallback\" open>")
+        self.assertRegex(self.fold(html, "Mots à exiger ou à écarter dans le titre"),
+                         r"^<details class=\"fallback\" open>")
+        self.assertRegex(html, r'name="include"[^>]*value="growth, marketing"')
+
+    def test_title_words_are_split_on_commas_and_cleaned(self):
+        self.post("recherche", {**CULTURE["recherche"], "include": " régie,  son , Régie ,,commercial   terrain",
+                                "exclude": "stage"})
+        self.assertEqual(self.profile.hard_criteria["keywords"], {
+            "include": ["régie", "son", "commercial terrain"], "exclude": ["stage"], "strict": True})
+
+    def test_refused_title_words(self):
+        for field, value in (("include", "régie, 1234"), ("exclude", "a" * 41),
+                             ("include", ",".join(f"mot{n}x" for n in range(11)))):
+            with self.subTest(field=field, value=value[:20]):
+                self.assertIn(field, self.errors("recherche", {**CULTURE["recherche"], field: value}))
+        self.assertEqual(self.profile.onboarding_step, "")
+        self.assertIn("écrivez aussi stagiaire si besoin", self.html("recherche"))
+
     def test_changing_domains_keeps_the_contracts(self):
-        self.walk(CULTURE, until="contrats")
-        self.post("contrats", {"contracts": ["cdi", "service_civique", "stage"]})
+        self.walk(CULTURE)
+        self.post("conditions", {**CULTURE["conditions"], "contracts": ["cdi", "service_civique", "stage"]})
         self.post("recherche", {**OTHER_FULL["recherche"], "offer_kind": "job"})
         self.assertEqual(self.profile.hard_criteria["contracts"],
                          {"values": ["cdi", "service_civique", "stage"], "strict": True})
 
     def test_leaving_missions_drops_a_day_rate(self):
-        self.walk(GROWTH, until="remuneration")
+        self.walk(GROWTH, until="lieu")
         self.post("recherche", {**GROWTH["recherche"], "offer_kind": "job"})
         self.assertNotIn("pay", self.profile.hard_criteria)
 
-    def test_switch_from_missions_to_job_sends_back_to_the_pay(self):
+    def test_switch_from_missions_to_job_sends_back_to_the_conditions(self):
         self.walk(GROWTH)
         response = self.post("recherche", {**CULTURE["recherche"]})
         self.assertRedirects(response, url("lieu"), fetch_redirect_response=False)
         profile = self.profile
         self.assertEqual(profile.hard_criteria["contracts"], GROWTH_CRITERIA["contracts"])
         self.assertNotIn("pay", profile.hard_criteria)
-        self.assertEqual(profile.onboarding_step, "mots-cles")
-        self.resumes_at("remuneration")
-        self.assertRedirects(self.client.get(url("temps")), url("remuneration"), fetch_redirect_response=False)
+        self.assertEqual(profile.onboarding_step, "lieu")
+        self.resumes_at("conditions")
+        self.assertRedirects(self.client.get(url("preferences")), url("conditions"), fetch_redirect_response=False)
 
-    def test_switch_from_both_to_job_with_a_day_rate_sends_back_to_the_pay(self):
+    def test_switch_from_both_to_job_with_a_day_rate_sends_back_to_the_conditions(self):
         answers = {**GROWTH, "recherche": {**GROWTH["recherche"], "offer_kind": "both"},
-                   "contrats": {"contracts": ["cdi", "freelance"]}}
+                   "conditions": {**GROWTH["conditions"], "contracts": ["cdi", "freelance"]}}
         self.walk(answers)
         self.post("recherche", {**answers["recherche"], "offer_kind": "job"})
         profile = self.profile
         self.assertEqual(profile.hard_criteria["contracts"]["values"], ["cdi", "freelance"])
-        self.assertEqual(profile.onboarding_step, "mots-cles")
-        self.resumes_at("remuneration")
+        self.assertEqual(profile.onboarding_step, "lieu")
+        self.resumes_at("conditions")
 
     def test_switch_that_drops_nothing_keeps_the_progress(self):
         self.walk(CULTURE)
         self.post("recherche", {**OTHER_FULL["recherche"], "offer_kind": "job"})
-        self.assertEqual(self.profile.onboarding_step, "experience")
+        self.assertEqual(self.profile.onboarding_step, "conditions")
 
     def test_invalid_offer_kind_is_reported_once(self):
         errors = self.errors("recherche", {**CULTURE["recherche"], "offer_kind": "bogus"})
         self.assertEqual(len(errors["offer_kind"]), 1)
 
     def test_too_long_previous_job_is_reported_once(self):
-        errors = self.errors("recherche", {**CULTURE["recherche"], "career_change": "yes",
+        errors = self.errors("recherche", {**CULTURE["recherche"], "career_change": "on",
                                            "previous_job": "x" * 121})
         self.assertEqual(errors["previous_job"], ["Faites plus court : 120 caractères au plus."])
 
@@ -525,138 +579,157 @@ class LocationScreenTests(QuestionnaireTestCase):
         self.assertEqual(result["consequence"], "Les offres dont la commune n’est pas reconnue restent visibles.")
 
 
-class ContractsScreenTests(QuestionnaireTestCase):
+class ConditionsScreenTests(QuestionnaireTestCase):
+    """« Contrat, temps de travail et salaire »: the contracts, the working time and the pay floor on one screen."""
+
+    def setUp(self):
+        super().setUp()
+        self.walk(CULTURE, until="lieu")
+
     def checked(self, html):
         return set(re.findall(r'value="([a-z_]+)"[^>]*checked', html))
 
+    def answer(self, **data):
+        return self.post("conditions", {**CULTURE["conditions"], **data})
+
     def test_culture_prechecks(self):
-        self.walk(CULTURE, until="lieu")
-        self.assertEqual(self.checked(self.html("contrats")), {"cdi", "cdd", "cdd_projet", "fonction_publique"})
+        self.assertEqual(self.checked(self.html("conditions")) - {"year"},
+                         {"cdi", "cdd", "cdd_projet", "fonction_publique"})
 
     def test_prechecks_follow_the_offer_kind(self):
         for search in (GROWTH["recherche"], OTHER_FULL["recherche"]):
             for kind, expected in (("job", {"cdi", "cdd"}), ("mission", {"freelance"}),
                                    ("both", {"cdi", "cdd", "freelance"})):
                 with self.subTest(search=search, kind=kind):
-                    self.post("recherche", {**search, "offer_kind": kind, "career_change": "no"})
+                    self.post("recherche", {**search, "offer_kind": kind})
                     self.post("lieu", CULTURE["lieu"])
-                    self.assertEqual(self.checked(self.html("contrats")), expected)
+                    self.assertEqual(self.checked(self.html("conditions")) - {"year", "day"}, expected)
 
-    def test_at_least_one(self):
-        self.walk(CULTURE, until="lieu")
-        self.assertIn("contracts", self.errors("contrats", {}))
+    def test_the_three_answers_are_saved_together(self):
+        response = self.answer()
+        self.assertRedirects(response, url("preferences"), fetch_redirect_response=False)
+        saved = self.profile.hard_criteria
+        for key in ("contracts", "hours", "pay"):
+            self.assertEqual(saved[key], CULTURE_CRITERIA[key])
+        self.assertEqual(self.profile.onboarding_step, "conditions")
+
+    def test_the_contracts_hold_at_least_one(self):
+        self.assertIn("contracts", self.errors("conditions", {**CULTURE["conditions"], "contracts": []}))
+
+    def test_the_working_time_is_required(self):
+        data = {key: value for key, value in CULTURE["conditions"].items() if key != "hours"}
+        self.assertEqual(self.errors("conditions", data)["hours"], ["Choisissez un temps de travail."])
+        self.assertIn("hours", self.errors("conditions", {**data, "hours": "bogus"}))
 
     def test_every_contract_is_offered_to_everyone(self):
-        self.walk(CULTURE, until="lieu")
-        html = self.html("contrats")
+        html = self.html("conditions")
         for code in criteria.CONTRACTS:
             self.assertIn(f'value="{code}"', html)
-        self.assertIn("contracts", self.errors("contrats", {"contracts": ["bogus"]}))
-        self.post("contrats", {"contracts": ["stage", "freelance", "cdi"]})
+        self.assertIn("contracts", self.errors("conditions", {**CULTURE["conditions"], "contracts": ["bogus"]}))
+        self.answer(contracts=["stage", "freelance", "cdi"])
         self.assertEqual(self.profile.hard_criteria["contracts"]["values"], ["cdi", "freelance", "stage"])
 
     def test_interim_is_offered_unchecked(self):
-        self.walk(CULTURE, until="lieu")
-        html = self.html("contrats")
+        html = self.html("conditions")
         self.assertIn(">Intérim<", html)
         self.assertNotIn("interim", self.checked(html))
-        self.post("contrats", {"contracts": ["interim", "cdd"]})
+        self.answer(contracts=["interim", "cdd"])
         self.assertEqual(self.profile.hard_criteria["contracts"]["values"], ["cdd", "interim"])
 
+    def test_no_preference_switch_any_more(self):
+        html = self.html("conditions")
+        self.assertNotIn("Plutôt une préférence", html)
+        self.assertNotIn('name="preference"', html)
+        self.assertNotIn('name="preference"', self.html("lieu"))
 
-class KeywordsScreenTests(QuestionnaireTestCase):
-    def setUp(self):
-        super().setUp()
-        self.walk(CULTURE, until="contrats")
+    def test_the_stored_strict_flag_is_kept_not_rewritten(self):
+        """Plan of 01/12, D3: a screen without the switch keeps what an old account saved there."""
+        self.answer()
+        criteria_saved = self.profile.hard_criteria
+        criteria_saved["pay"]["strict"] = False
+        criteria_saved["hours"]["strict"] = False
+        criteria_saved["location"]["strict"] = False
+        Profile.objects.filter(user=self.user).update(hard_criteria=criteria_saved)
+        self.answer(floor="30000")
+        self.post("lieu", {**CULTURE["lieu"], "preference": "on"})  # a stale posted switch is not read
+        saved = self.profile.hard_criteria
+        self.assertEqual((saved["pay"]["floor"], saved["pay"]["strict"]), (30000, False))
+        self.assertFalse(saved["hours"]["strict"])
+        self.assertFalse(saved["location"]["strict"])
+        self.assertTrue(saved["contracts"]["strict"])
 
-    def test_empty_is_an_answer(self):
-        self.assertRedirects(self.post("mots-cles", {}), url("remuneration"), fetch_redirect_response=False)
-        self.assertEqual(self.profile.hard_criteria["keywords"], {"include": [], "exclude": [], "strict": True})
-        self.assertEqual(self.profile.onboarding_step, "mots-cles")
-
-    def test_words_are_split_on_commas_and_cleaned(self):
-        self.post("mots-cles", {"include": " régie,  son , Régie ,,commercial   terrain", "exclude": "stage"})
-        self.assertEqual(self.profile.hard_criteria["keywords"], {
-            "include": ["régie", "son", "commercial terrain"], "exclude": ["stage"], "strict": True})
-
-    def test_saved_words_come_back_in_the_fields(self):
-        self.post("mots-cles", {"include": "régie, son", "exclude": "stage"})
-        html = self.html("mots-cles")
-        self.assertRegex(html, r'name="include"[^>]*value="régie, son"')
-        self.assertRegex(html, r'name="exclude"[^>]*value="stage"')
-
-    def test_the_screen_works_without_javascript(self):
-        html = self.html("mots-cles")
-        self.assertIn('<label class="field-label" for="id_include">Mots à exiger</label>', html)
-        self.assertIn("écrivez aussi stagiaire si besoin", html)
-        self.assertNotIn("<script", html.split("<main", 1)[1].split("</main>")[0])
-
-    def test_refused_words(self):
-        for field, value in (("include", "régie, 1234"), ("exclude", "a" * 41),
-                             ("include", ",".join(f"mot{n}x" for n in range(11)))):
-            with self.subTest(field=field, value=value[:20]):
-                self.assertIn(field, self.errors("mots-cles", {field: value}))
-        self.assertEqual(self.profile.onboarding_step, "contrats")
-
-    def test_the_counter_previews_the_words(self):
-        source = make_source()
-        make_offer(source, "1", title="Stage de régie")
-        make_offer(source, "2", title="Régisseur général")
-        text = json.loads(self.client.post(f"{COUNTER}?step=mots-cles", {"exclude": "stage"}).content)["text"]
-        self.assertTrue(text.startswith("Sur les 7 derniers jours, 1 offre passait ces filtres."), text)
-        self.assertNotIn("keywords", self.profile.hard_criteria)
-
-
-class PayScreenTests(QuestionnaireTestCase):
-    def setUp(self):
-        super().setUp()
-        self.walk(CULTURE, until="mots-cles")
+    def test_a_new_answer_is_strict(self):
+        self.post("lieu", CULTURE["lieu"])
+        self.answer()
+        saved = self.profile.hard_criteria
+        self.assertTrue(saved["location"]["strict"] and saved["pay"]["strict"] and saved["hours"]["strict"])
 
     def test_bounds_by_unit(self):
         for floor, unit in (("4000", "year"), ("250000", "year"), ("300", "month"), ("25000", "month")):
             with self.subTest(floor=floor, unit=unit):
-                self.assertIn("floor", self.errors("remuneration", {"floor": floor, "unit": unit}))
+                self.assertIn("floor", self.errors("conditions", {**CULTURE["conditions"], "floor": floor,
+                                                                  "unit": unit}))
         for floor, unit in (("5000", "year"), ("200000", "year"), ("500", "month"), ("20000", "month")):
             with self.subTest(floor=floor, unit=unit):
-                self.assertEqual(self.post("remuneration", {"floor": floor, "unit": unit}).status_code, 302)
+                self.assertEqual(self.answer(floor=floor, unit=unit).status_code, 302)
 
     def test_amount_required_unless_no_floor(self):
-        self.assertIn("floor", self.errors("remuneration", {"unit": "year"}))
-        self.post("remuneration", {"floor": "99", "unit": "year", "no_floor": "on"})
+        data = {key: value for key, value in CULTURE["conditions"].items() if key != "floor"}
+        self.assertIn("floor", self.errors("conditions", data))
+        self.post("conditions", {**data, "floor": "99", "no_floor": "on"})
         self.assertEqual(self.profile.hard_criteria["pay"], {"floor": None, "unit": "year", "strict": True})
 
     def test_day_rate_only_for_missions(self):
-        self.assertNotIn('value="day"', self.html("remuneration"))
-        self.assertIn("unit", self.errors("remuneration", {"floor": "400", "unit": "day"}))
+        self.assertNotIn('value="day"', self.html("conditions"))
+        self.assertIn("unit", self.errors("conditions", {**CULTURE["conditions"], "floor": "400", "unit": "day"}))
 
     def test_day_rate_bounds(self):
-        self.post("recherche", {**GROWTH["recherche"], "offer_kind": "both", "career_change": "no"})
-        self.post("contrats", {"contracts": ["cdi"]})
-        self.assertIn('value="day"', self.html("remuneration"))
-        self.assertIn("floor", self.errors("remuneration", {"floor": "40", "unit": "day"}))
-        self.assertIn("floor", self.errors("remuneration", {"floor": "2500", "unit": "day"}))
-        self.assertEqual(self.post("remuneration", {"floor": "400", "unit": "day"}).status_code, 302)
+        self.post("recherche", {**GROWTH["recherche"], "offer_kind": "both"})
+        data = {**GROWTH["conditions"], "contracts": ["cdi"]}
+        self.assertIn('value="day"', self.html("conditions"))
+        self.assertIn("floor", self.errors("conditions", {**data, "floor": "40"}))
+        self.assertIn("floor", self.errors("conditions", {**data, "floor": "2500"}))
+        self.assertEqual(self.post("conditions", {**data, "floor": "400"}).status_code, 302)
 
     def test_consequence_of_the_saved_floor(self):
-        self.post("remuneration", {"floor": "24000", "unit": "year"})
+        self.answer()
         self.assertIn("Les offres sous 24\u202f000\u00a0€ brut par an ne vous seront pas montrées.",
-                      self.html("remuneration"))
-        self.post("remuneration", {"floor": "24000", "unit": "year", "preference": "on"})
-        self.assertIn("seront moins bien notées.", self.html("remuneration"))
-        self.post("remuneration", {"unit": "year", "no_floor": "on"})
-        self.assertIn("Aucune offre n’est écartée pour son salaire.", self.html("remuneration"))
+                      self.html("conditions"))
+        self.answer(no_floor="on")
+        self.assertIn("Aucune offre n’est écartée pour son salaire.", self.html("conditions"))
+
+    def test_the_consequence_of_an_old_preference_floor_says_so(self):
+        self.answer()
+        saved = self.profile.hard_criteria
+        saved["pay"]["strict"] = False
+        Profile.objects.filter(user=self.user).update(hard_criteria=saved)
+        self.assertIn("seront moins bien notées.", self.html("conditions"))
 
     def test_amount_field_is_a_short_number(self):
-        html = self.html("remuneration")
+        html = self.html("conditions")
         self.assertRegex(html, r'<input type="number" name="floor"[^>]*inputmode="numeric"')
         self.assertRegex(html, r'name="floor"[^>]*class="[^"]*input--short')
+
+    def test_the_counter_runs_on_this_screen(self):
+        self.assertIn('data-counter-url="/questionnaire/compteur/?step=conditions"', self.html("conditions"))
+
+
+class TitleWordsCounterTests(QuestionnaireTestCase):
+    def test_the_counter_of_the_next_screens_reads_the_saved_words(self):
+        source = make_source()
+        make_offer(source, "1", title="Stage de régie")
+        make_offer(source, "2", title="Régisseur général")
+        self.walk(CULTURE, until="recherche")
+        text = json.loads(self.client.post(f"{COUNTER}?step=lieu", {}).content)["text"]
+        self.assertTrue(text.startswith("Sur les 7 derniers jours, 1 offre passait ces filtres."), text)
+        self.assertEqual(self.client.post(f"{COUNTER}?step=recherche").status_code, 404)
 
 
 class MissionScreenTests(QuestionnaireTestCase):
     """« Quelles missions acceptez-vous ? » (plans/2026-11-29-mode-freelance.md, decisions 1 to 3)."""
 
-    def test_asked_after_the_pay_for_missions(self):
-        self.walk(GROWTH, until="remuneration")
+    def test_asked_after_the_conditions_for_missions(self):
+        self.walk(GROWTH, until="conditions")
         self.resumes_at("missions")
         html = self.html("missions")
         self.assertIn("Quelles missions acceptez-vous ?", html)
@@ -668,16 +741,16 @@ class MissionScreenTests(QuestionnaireTestCase):
     def test_saved(self):
         self.walk(GROWTH, until="missions")
         self.assertEqual(self.profile.hard_criteria["mission"], {"duration": "3", "intermediary": "direct"})
-        self.resumes_at("temps")
+        self.resumes_at("preferences")
 
     def test_both_answers_are_required(self):
-        self.walk(GROWTH, until="remuneration")
+        self.walk(GROWTH, until="conditions")
         errors = self.errors("missions", {})
         self.assertEqual(set(errors), {"duration", "intermediary"})
 
     def test_skipped_for_salaried_posts(self):
-        self.walk(CULTURE, until="remuneration")
-        self.resumes_at("temps")
+        self.walk(CULTURE, until="conditions")
+        self.resumes_at("preferences")
         self.assertEqual(self.client.get(url("missions")).status_code, 302)
 
     def test_leaving_missions_drops_the_answer(self):
@@ -685,11 +758,11 @@ class MissionScreenTests(QuestionnaireTestCase):
         self.post("recherche", {**GROWTH["recherche"], "offer_kind": "job"})
         self.assertNotIn("mission", self.profile.hard_criteria)
         self.post("recherche", {**GROWTH["recherche"], "offer_kind": "both"})
-        self.resumes_at("remuneration")
+        self.resumes_at("conditions")
 
     def test_the_answer_shows_on_the_card_of_the_exclusions(self):
         self.walk(GROWTH, until="missions")
-        self.assertIn("3 mois au moins (préférence), client final seulement", self.html("temps"))
+        self.assertIn("3 mois au moins (préférence), client final seulement", self.html("preferences"))
 
 
 class ProgressAndFileTests(QuestionnaireTestCase):
@@ -709,33 +782,43 @@ class ProgressAndFileTests(QuestionnaireTestCase):
         html = self.html("recherche")
         self.assertNotIn('aria-current="step"', html)
         self.assertNotIn("data-drawer", html)
-        self.assertIn("Encore 7 minutes environ", html)
+        self.assertIn("Encore 4 minutes environ", html)
 
     def test_last_screens_count_the_summary(self):
         self.walk(CULTURE_FULL, until="mots")
-        self.assertIn("Encore 2 minutes environ", self.html("cv"))
+        self.assertIn("Moins d’une minute", self.html("cv"))
+        self.walk(CULTURE_FULL, until="preferences")
+        self.assertIn("Encore 2 minutes environ", self.html("mots"))
 
     def test_file_shows_one_row_per_validated_screen(self):
-        self.walk(CULTURE, until="mots-cles")
-        html = self.html("remuneration")
+        self.walk(CULTURE, until="lieu")
+        html = self.html("conditions")
         drawer = html[html.index("data-drawer"):]
         self.assertIn("Votre fichier", drawer)
         self.assertIn("1 fiche", drawer)
         self.assertIn("card card--pink", drawer)
         self.assertIn("Lyon, jusqu’à 30 km, télétravail : hybride", drawer)
-        self.assertIn("CDI, CDD", drawer)
+        self.assertNotIn("CDI, CDD", drawer)
         self.assertNotIn("Rémunération", drawer)
 
     def test_block_done_gets_a_check_and_its_card_is_filed_once(self):
         self.walk(CULTURE)
-        html = self.html("valeurs")
+        html = self.html("preferences")
         self.assertIn("card card--pink card--filed", html)
         self.assertIn("progress__block--done", html)
-        self.assertNotIn("card--filed", self.html("valeurs"))
+        self.assertNotIn("card--filed", self.html("preferences"))
+
+    def test_the_block_of_a_missions_search_is_filed_after_the_missions_screen(self):
+        self.walk(GROWTH, until="conditions")
+        self.assertNotIn("card--filed", self.html("missions"))
+        self.walk(GROWTH)
+        self.assertIn("card card--pink card--filed", self.html("preferences"))
 
     def test_card_is_not_filed_before_the_block_ends(self):
-        self.walk(CULTURE, until="temps")
-        self.assertNotIn("card--filed", self.html("experience"))
+        self.walk(CULTURE, until="recherche")
+        self.assertNotIn("card--filed", self.html("lieu"))
+        self.post("lieu", CULTURE["lieu"])
+        self.assertNotIn("card--filed", self.html("conditions"))
 
 
 class CounterTests(QuestionnaireTestCase):
@@ -774,7 +857,7 @@ class CounterTests(QuestionnaireTestCase):
         make_offer(source, "3", insee="69123", contract_type="STAGE")
         make_offer(source, "4", insee="75056", contract_type="CDI")
         self.post("lieu", CULTURE["lieu"])
-        self.post("contrats", {"contracts": ["cdi"]})
+        self.post("conditions", {**CULTURE["conditions"], "contracts": ["cdi"]})
         self.assertTrue(self.counter(step="lieu")["text"].startswith(
             "Sur les 7 derniers jours, 2 offres passaient ces filtres."))
         result = self.counter(step="lieu", city_1="Lyon", distance="city", remote="any")
@@ -788,11 +871,12 @@ class CounterTests(QuestionnaireTestCase):
         self.assertEqual(self.counter(step="lieu", remote="bogus")["text"], "Hier, 5 offres passaient ces filtres.")
 
     def test_pay_consequence_follows_the_screen(self):
-        self.walk(CULTURE, until="mots-cles")
-        result = self.counter(step="remuneration", floor="30000", unit="year")
+        self.walk(CULTURE, until="lieu")
+        result = self.counter(step="conditions", **{**CULTURE["conditions"], "floor": "30000"})
         self.assertIn("30\u202f000", result["consequence"])
 
     def test_screen_that_cannot_be_opened_or_unknown(self):
+        self.assertEqual(self.client.post(f"{COUNTER}?step=conditions").status_code, 404)
         self.assertEqual(self.client.post(f"{COUNTER}?step=temps").status_code, 404)
         self.assertEqual(self.client.post(f"{COUNTER}?step=recherche").status_code, 404)
         self.assertEqual(self.client.post(COUNTER).status_code, 404)
@@ -835,7 +919,7 @@ class CounterTests(QuestionnaireTestCase):
 
     def test_file_comes_before_the_question_in_the_page(self):
         self.walk(CULTURE, until="lieu")
-        html = self.html("contrats")
+        html = self.html("conditions")
         self.assertLess(html.index("data-drawer"), html.index('<form class="question"'))
 
 
@@ -870,7 +954,7 @@ class HouseStyleTests(QuestionnaireTestCase):
         self.walk(GROWTH_FULL)
         for slug in GROWTH_FULL:
             with self.subTest(slug=slug):
-                response = self.post(slug, {"job_1": "1234", "career_change": "yes", "city_1": "",
+                response = self.post(slug, {"job_1": "1234", "career_change": "on", "city_1": "",
                                             "floor": "1", "unit": "year", "include": "1234", "structures": ["bogus"],
                                             "seek_text": "x" * 1001})
                 self.assertEqual(response.status_code, 200)

@@ -528,7 +528,7 @@ class ViewTests(SummaryTestCase):
     def test_block_1_unchanged_starts_nothing_changed_starts_the_bonus_run_at_once(self):
         self.finish()
         same = {}
-        for slug in ("lieu", "contrats", "mots-cles", "remuneration", "temps", "experience"):
+        for slug in ("lieu", "conditions"):
             same.update(prefixed(slug, CULTURE[slug]))
         self.send(block_url("exclude"), same)
         self.assertEqual(self.runs(), [State.DONE])

@@ -244,7 +244,7 @@ class SourceAndRunTests(DashboardBase):
         self.make_run(dt.date(2026, 10, 21), steps=[
             {"name": "collecte", "status": "ok", "seconds": 5, "error": "", "output": "texte libre", "peak_mb": 1800,
              "sources": {"hellowork": {"cap_reached": True}, "codeur": {"cap_reached": False}}},
-            {"name": "collecte_ciblee", "status": "ok", "seconds": 5, "error": "", "output": "x", "peak_mb": 2400,
+            {"name": "collecte_wttj", "status": "ok", "seconds": 5, "error": "", "output": "x", "peak_mb": 2400,
              "sources": {"eures": {"cap_reached": True}, "<b>x</b>": {"cap_reached": True}}},
             {"name": "notation", "status": "ok", "seconds": 5, "error": ""}])
         self.make_run(dt.date(2026, 10, 22))

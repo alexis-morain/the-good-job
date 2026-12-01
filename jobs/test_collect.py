@@ -15,7 +15,6 @@ from jobs.test_scraper import run_stats_record, stats_line
 from jobs.actor_sources import ACTOR_SOURCES
 from jobs.models import JobOffer, Source
 from jobs.testing import make_offer
-from jobs.text import fold
 
 FIXTURE = Path(__file__).parent / "fixtures" / "actor" / "dataset-sample.json"
 NOW = datetime(2026, 10, 13, 22, 0, tzinfo=dt_timezone.utc)
@@ -689,109 +688,113 @@ class WttjProfessionsTests(TestCase):
         self.assertEqual(collect.wttj_professions(Profile.objects.all()), [])
 
 
-class TitleKeywordsTests(TestCase):
-    """The words of the targeted pass (plan of 29/11, decisions 1 and 2): typed jobs and required keywords first, then
-    the other labels of the ROME code of each typed job, the most common among the profiles first."""
+class UsefulSourcesTests(TestCase):
+    """plans/2026-12-01-collecte-essentielle.md, decision 2: a source runs only when an active profile can receive one
+    of its offers."""
 
-    def profile(self, email, jobs=(), include=(), **fields):
+    def profile(self, email="nora@example.fr", domains=("E",), offer_kind=None, contracts=None, **fields):
         from accounts.testing import make_profile
-        criteria = {"version": 1, "keywords": {"include": list(include), "exclude": [], "strict": True}} \
-            if include else {"version": 1}
-        return make_profile(email, weighted_preferences={"jobs": [{"custom": job} for job in jobs]},
-                            hard_criteria=criteria, **fields)
+        hard = {"version": 1}
+        if offer_kind:
+            hard["offer_kind"] = offer_kind
+        if contracts:
+            hard["contracts"] = {"values": list(contracts), "strict": True}
+        fields.setdefault("hard_criteria", hard)
+        return make_profile(email, domains=list(domains), **fields)
 
-    def words(self, **kwargs):
+    def useful(self):
         from accounts.models import Profile
-        return collect.title_keywords(Profile.objects.order_by("pk"), **kwargs)
+        sources = collect.requested_sources(collect.actor_sources())
+        useful, skipped = collect.useful_sources(sources, Profile.objects.order_by("pk"))
+        return sorted(source.actor_source for source in useful), skipped
 
-    def test_typed_jobs_and_keywords_come_before_the_related_labels(self):
-        self.profile("a@example.fr", jobs=["Développeur web"], include=["Python"])
-        words = self.words()
-        self.assertEqual(words[:2], ["Développeur web", "Python"])
-        self.assertIn("Intégrateur web", words[2:])
-        self.assertIn("Développeur front-end", words[2:])
+    def test_a_niche_source_runs_only_for_a_profile_of_one_of_its_domains(self):
+        self.profile(domains=["E"], offer_kind="job")
+        useful, skipped = self.useful()
+        for key in ("profilculture", "livreshebdo", "agences_livre", "editis"):
+            self.assertIn(key, useful)
+        for key in ("fhf", "free_work_jobs"):
+            self.assertNotIn(key, useful)
+            self.assertIn("domaine", skipped[key])
 
-    def test_related_labels_are_those_of_the_same_rome_code_and_nothing_else(self):
-        self.profile("a@example.fr", jobs=["Développeur web"])
-        from jobs import rome_titles
-        for word in self.words()[1:]:
-            with self.subTest(word=word):
-                self.assertEqual(rome_titles.code_for_appellation(word), "M1855")
+    def test_the_general_sources_always_run(self):
+        self.profile(domains=["N"], offer_kind="job", contracts=["cdi"])
+        useful, _ = self.useful()
+        for key in ("hellowork", "meteojob", "eures", "taleez", "teamtailor", "ats", "wttj", "emploi_territorial"):
+            self.assertIn(key, useful)
 
-    def test_a_label_holding_a_word_already_kept_is_left_out(self):
-        # A title holding « Développeur web » holds « Développeur web mobile » only if it holds the first too: the
-        # actor reads whole words, so the longer one adds nothing.
-        self.profile("a@example.fr", jobs=["Développeur web"])
-        words = self.words()
-        self.assertNotIn("Développeur web mobile", words)
-        self.assertIn("Développeur front-end", words)
+    def test_the_mission_sources_need_a_profile_that_takes_missions(self):
+        missions = {"collective", "codeur", "free_work", "freelance_informatique"}
+        self.profile(domains=["M18"], offer_kind="job")
+        useful, skipped = self.useful()
+        self.assertFalse(missions & set(useful))
+        self.assertTrue(all("mission" in skipped[key] for key in missions))
+        self.profile("b@example.fr", domains=["M18"], offer_kind="mission")
+        self.assertTrue(missions <= set(self.useful()[0]))
 
-    def test_the_feminine_spelling_is_another_title_and_stays(self):
-        self.profile("a@example.fr", jobs=["Boulanger"])
-        words = self.words()
-        self.assertEqual(words[:2], ["Boulanger", "Boulangère"])
-        self.assertNotIn("Aide-boulanger", words)  # a title with « aide-boulanger » holds « boulanger »
+    def test_a_mission_source_of_a_niche_needs_the_domain_too(self):
+        self.profile(domains=["E"], offer_kind="both")
+        useful, skipped = self.useful()
+        self.assertIn("collective", useful)  # general, and the person takes missions
+        self.assertIn("codeur", useful)
+        self.assertNotIn("free_work", useful)  # M18 only
+        self.assertIn("domaine", skipped["free_work"])
 
-    def test_no_word_holds_another_one(self):
-        self.profile("a@example.fr", jobs=["Comptable", "Chargé de communication"], include=["Sage"])
-        folded = [fold(word) for word in self.words()]
-        for index, word in enumerate(folded):
-            for other in folded[:index]:
-                self.assertNotIn(f" {other} ", f" {word} ")
+    def test_kind_both_takes_the_two(self):
+        self.profile(domains=["M18"], offer_kind="both")
+        useful, _ = self.useful()
+        self.assertIn("free_work", useful)
+        self.assertIn("free_work_jobs", useful)
 
-    def test_the_most_common_among_the_profiles_first(self):
-        self.profile("a@example.fr", jobs=["Rare"])
-        self.profile("b@example.fr", jobs=["Commun"])
-        self.profile("c@example.fr", jobs=["Commun"])
-        self.assertEqual(self.words(), ["Commun", "Rare"])
+    def test_service_civique_and_the_apprenticeship_source_follow_the_contracts(self):
+        self.profile(domains=["N"], offer_kind="both", contracts=["cdi", "cdd", "cdd_projet", "freelance"])
+        useful, skipped = self.useful()
+        self.assertNotIn("service_civique", useful)
+        self.assertIn("service civique", skipped["service_civique"])
+        self.assertIn("alternance", skipped["la_bonne_alternance"])
+        self.profile("b@example.fr", domains=["N"], contracts=["alternance"])
+        self.profile("c@example.fr", domains=["N"], contracts=["service_civique"])
+        useful, _ = self.useful()
+        self.assertIn("service_civique", useful)
+        self.assertIn("la_bonne_alternance", useful)
 
-    def test_a_label_shared_by_two_profiles_beats_a_label_of_one(self):
-        self.profile("a@example.fr", jobs=["Développeur web"])
-        self.profile("b@example.fr", jobs=["Développeur web"])
-        self.profile("c@example.fr", jobs=["Comptable"])
-        from jobs import rome_titles
-        words = self.words()
-        self.assertEqual(words[:2], ["Développeur web", "Comptable"])
-        related = words[2:]
-        self.assertEqual(rome_titles.code_for_appellation(related[0]), "M1855")
-        self.assertEqual(rome_titles.code_for_appellation(related[-1]), "M1203")
+    def test_criteria_that_say_nothing_exclude_nothing(self):
+        self.profile(domains=["N"])  # no offer kind, no contracts
+        useful, _ = self.useful()
+        for key in ("collective", "service_civique", "la_bonne_alternance"):
+            self.assertIn(key, useful)
 
-    def test_sixty_at_most_and_typed_words_survive_the_cut(self):
-        jobs = [f"Métier {name}xx" for name in ("alpha", "bravo", "cirque", "delta", "eclat", "foret", "grain",
-                                                "hiver", "ivoire", "jardin", "koala", "lampe", "miroir", "navire",
-                                                "ocean", "piano", "quartz", "radio", "sable", "tigre", "ulysse",
-                                                "vigne", "wagon", "xenon", "yacht", "zebre")]
-        jobs += [f"Atelier {name}xx" for name in ("alpha", "bravo", "cirque", "delta", "eclat", "foret", "grain",
-                                                  "hiver", "ivoire", "jardin", "koala", "lampe", "miroir", "navire",
-                                                  "ocean", "piano", "quartz", "radio", "sable", "tigre", "ulysse",
-                                                  "vigne", "wagon", "xenon", "yacht", "zebre")]
-        jobs += [f"Bureau {name}xx" for name in ("alpha", "bravo", "cirque", "delta", "eclat", "foret", "grain",
-                                                 "hiver", "ivoire", "jardin", "koala", "lampe", "miroir")]
-        self.profile("a@example.fr", jobs=jobs, include=["Sage"])
-        self.profile("b@example.fr", jobs=["Boulanger"])
-        words = self.words()
-        self.assertEqual(len(words), 60)
-        self.assertEqual(words[:3], jobs[:3])
-        self.assertNotIn("Boulanger-pâtissier", words)  # the related labels come after every typed word
-        self.assertEqual(self.words(limit=2), jobs[:2])
+    def test_a_profile_that_does_not_read_excludes_nothing_it_could_receive(self):
+        self.profile(domains=["N"], offer_kind="job", hard_criteria={"version": 9})
+        useful, _ = self.useful()
+        self.assertIn("collective", useful)
 
-    def test_long_labels_are_left_out(self):
-        self.profile("a@example.fr", jobs=["Comptable"])
-        self.assertTrue(all(len(word) <= collect.RELATED_MAX_LETTERS for word in self.words()[1:]))
+    def test_the_wishes_of_all_the_profiles_add_up(self):
+        self.profile("a@example.fr", domains=["E"], offer_kind="job", contracts=["cdi"])
+        self.profile("b@example.fr", domains=["J"], offer_kind="mission", contracts=["freelance"])
+        useful, _ = self.useful()
+        self.assertIn("fhf", useful)
+        self.assertIn("profilculture", useful)
+        self.assertIn("codeur", useful)
 
-    def test_no_word_without_a_job_nor_keyword(self):
-        self.profile("a@example.fr")
-        self.assertEqual(self.words(), [])
+    def test_no_profile_no_source(self):
+        useful, skipped = self.useful()
+        self.assertEqual(useful, [])
+        self.assertTrue(skipped)
+        self.assertTrue(all("aucun profil actif" in reason for reason in skipped.values()))
 
-    def test_unreadable_criteria_keep_the_typed_job(self):
-        self.profile("a@example.fr", jobs=["Boulanger"])
-        from accounts.models import Profile
-        Profile.objects.update(hard_criteria={"version": 99})
-        self.assertEqual(self.words()[0], "Boulanger")
+    def test_a_disabled_source_is_not_asked_nor_reported_skipped(self):
+        self.profile(domains=["N"])
+        Source.objects.filter(actor_source="hellowork").update(state=Source.State.DISABLED)
+        useful, skipped = self.useful()
+        self.assertNotIn("hellowork", useful)
+        self.assertNotIn("hellowork", skipped)
 
-    def test_unknown_job_gives_itself_only(self):
-        self.profile("a@example.fr", jobs=["Poste inventé"])
-        self.assertEqual(self.words(), ["Poste inventé"])
+    def test_every_key_of_the_table_is_a_source_of_the_actor(self):
+        from jobs import actor_sources
+        keys = {source.key for source in ACTOR_SOURCES}
+        self.assertTrue(actor_sources.MISSION_SOURCES <= keys)
+        self.assertTrue(set(actor_sources.CONTRACT_SOURCES) <= keys)
 
 
 class MissionFieldsTests(SourcesMixin, TestCase):

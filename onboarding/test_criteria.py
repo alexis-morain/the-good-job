@@ -150,6 +150,13 @@ class DescribeTests(SimpleTestCase):
         self.assertEqual(keys, ["offer_kind", "location", "contracts", "keywords", "pay", "mission", "hours",
                                 "experience"])
 
+    def test_the_experience_is_described_only_when_an_account_still_holds_it(self):
+        """Plan of 01/12, D3: no screen asks it any more, so it is never "Non renseigné"."""
+        self.assertNotIn("experience", self.rows(criteria.empty()))
+        self.assertNotIn("experience", self.rows({"version": 1, "offer_kind": "job", "hours": {
+            "value": "full", "strict": True}}))
+        self.assertEqual(self.rows(GROWTH_FULL)["experience"], ("Expérience", "3 à 4 ans"))
+
     def test_the_offer_kind_is_always_there(self):
         self.assertEqual(criteria.describe(criteria.empty())[0], ("offer_kind", "Type d’offres", "Non renseigné"))
         self.assertEqual(self.rows({"version": 1, "offer_kind": "job"})["offer_kind"][1], "Postes salariés")
@@ -248,8 +255,7 @@ class MissionTests(SimpleTestCase):
 
     def test_described_after_pay_for_missions_only(self):
         keys = [key for key, _, _ in criteria.describe({"version": 1, "offer_kind": "both"})]
-        self.assertEqual(keys, ["offer_kind", "location", "contracts", "keywords", "pay", "mission", "hours",
-                                "experience"])
+        self.assertEqual(keys, ["offer_kind", "location", "contracts", "keywords", "pay", "mission", "hours"])
         for kind in (None, "job"):
             data = {"version": 1, **({"offer_kind": kind} if kind else {})}
             self.assertNotIn("mission", self.rows(data))
