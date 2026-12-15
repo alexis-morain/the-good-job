@@ -572,6 +572,7 @@ class TwoRunsTests(FakeActorMixin, TestCase):
                      "SCRAPER_TARGETED_TIMEOUT_S"):
             self.assertFalse(hasattr(settings, name), name)
         self.assertEqual(settings.SCRAPER_VOCAB_MAX_SHARE, 0.003)
+        self.assertEqual(settings.SCRAPER_VOCAB_TYPED_MAX_SHARE, 0.01)
 
     def test_a_word_of_the_vocabulary_is_never_printed(self):
         make_profile(domains=["E"], jobs=["Taxidermiste"])

@@ -167,11 +167,14 @@ def _offer(score):
         "id": offer.pk, "titre": _clean(offer.title), "employeur": _clean(offer.employer),
         "lieu": _clean(offer.location), "contrat": _clean(offer.contract, 100),
         "publiee_le": timezone.localtime(offer.published_at).date().isoformat() if offer.published_at else "",
-        "note": score.score, "raison": clean_text(score.reason, REASON_MAX),
         "resume": clean_text(offer.summary, SUMMARY_MAX, sentences=True),
         "source": offer.source.name, "attribution": offer.attribution, "lien": deck.safe_link(offer.origin_url),
         "avis": VERDICT_NAMES.get(score.verdict, ""),
     }
+    if score.imported:  # a neutral row of the import: no score nor reason to show, only where it comes from
+        row["origine"] = "ancien outil"
+    else:
+        row["note"], row["raison"] = score.score, clean_text(score.reason, REASON_MAX)
     row["type"] = OFFER_TYPE_NAMES.get(offer.offer_type, "")
     if offer.is_mission:
         row["duree_mission"] = _clean(offer.mission_duration, 60)

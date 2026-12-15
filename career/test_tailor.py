@@ -114,11 +114,27 @@ class PrepareTests(TestCase):
         self.assertEqual(cv["skills"], ["Sécurité des spectacles", "Régie son"])
         call = fake.calls[0]
         self.assertEqual(call.user, self.user)
-        self.assertEqual(call.schema, tailor.SCHEMA)
+        self.assertEqual(call.schema, tailor.ANALYSIS_SCHEMA)
         for private in ("Nora", "06 00", "nora@example.fr", "TEXTE COMPLET"):
             self.assertNotIn(private, call.user_content)
         for sent in ("Théâtre des Essais", "Une régie pour la saison.", '"E1R2"'):
             self.assertIn(sent, call.user_content)
+
+    def test_a_text_a_little_too_long_is_cut_and_the_choice_still_meets_the_schema(self):
+        long_choice = {**CHOICE, "accroche": "Régisseuse générale expérimentée " * 12,
+                       "experiences": [{"id": "E1", "achievements": [
+                           {"id": "E1R1", "text": "Encadrement de 40 techniciens sur douze dates " * 6}]}]}
+        self.assertGreater(len(long_choice["accroche"]), tailor.ACCROCHE)
+        fake.set_response(tailor.TASK, long_choice)
+        choice, _ = tailor.prepare(self.user, self.offer)
+        self.assertLessEqual(len(choice["accroche"]), tailor.ACCROCHE)
+        self.assertLessEqual(len(choice["experiences"][0]["achievements"][0]["text"]), tailor.profile.ACHIEVEMENT)
+        self.assertEqual(tailor.read_choice(json.dumps(choice)), choice)  # what the page sends back
+
+    def test_an_id_too_long_still_fails(self):
+        fake.set_response(tailor.TASK, {**CHOICE, "skills": ["C" * 9]})
+        with self.assertRaises(tailor.Failed):
+            tailor.prepare(self.user, self.offer)
 
     def test_tags_in_the_offer_are_defused(self):
         fake.set_response(tailor.TASK, CHOICE)

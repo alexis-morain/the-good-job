@@ -185,11 +185,20 @@ class MessageViewTests(OfferMaker, TestCase):
         self.assertIn("Candidature, régisseuse", html)
         self.assertNotIn("—", html)
 
-    def test_output_over_the_limits_is_an_engine_error(self):
+    def test_a_text_a_little_over_the_limit_is_cut(self):
         for field, limit in message.LIMITS.items():
             with self.subTest(field=field):
                 fake.reset()
-                fake.set_response(message.TASK, {**GOOD, field: "a" * (limit + 1)})
+                fake.set_response(message.TASK, {**GOOD, field: ("texte " * 400)[:limit + 20]})
+                html = self.ask().content.decode()
+                self.assertNotIn(message.MESSAGES["engine"], html)
+                self.assertIn("<textarea", html)
+
+    def test_output_far_over_the_limits_is_an_engine_error(self):
+        for field, limit in message.LIMITS.items():
+            with self.subTest(field=field):
+                fake.reset()
+                fake.set_response(message.TASK, {**GOOD, field: "a" * (int(limit * message.SCHEMA_MARGIN) + 1)})
                 html = self.ask().content.decode()
                 self.assertIn(message.MESSAGES["engine"], html)
                 self.assertNotIn("<textarea", html)
@@ -264,8 +273,8 @@ class MessageViewTests(OfferMaker, TestCase):
 
 
 class MessageUnitTests(TestCase):
-    def test_limits_match_the_schema(self):
+    def test_the_schema_is_wider_than_the_limits_the_code_cuts_to(self):
         self.assertEqual(message.LIMITS, {"objet": 80, "mail": 900, "linkedin": 300})
         for field, limit in message.LIMITS.items():
-            self.assertEqual(message.SCHEMA["properties"][field]["maxLength"], limit)
+            self.assertGreater(message.SCHEMA["properties"][field]["maxLength"], limit)
         self.assertEqual(set(message.SCHEMA["required"]), set(message.LIMITS))

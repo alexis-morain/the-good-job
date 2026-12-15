@@ -35,17 +35,29 @@ def _object(fields, limit=SHORT, **extra):
     return {"type": "object", "properties": properties, "required": list(properties), "additionalProperties": False}
 
 
-ACHIEVEMENTS = {"type": "array", "maxItems": MAX_ACHIEVEMENTS, "items": _text(ACHIEVEMENT)}
-EXPERIENCE = _object(EXPERIENCE_FIELDS, achievements=ACHIEVEMENTS)
-EDUCATION = _object(EDUCATION_FIELDS)
 # What the CV gives: no identity (D5).
-LISTS = {
-    "experiences": {"type": "array", "maxItems": MAX_EXPERIENCES, "items": EXPERIENCE},
-    "skills": {"type": "array", "maxItems": MAX_SKILLS, "items": _text(SHORT)},
-    "education": {"type": "array", "maxItems": MAX_EDUCATION, "items": EDUCATION},
-    "languages": {"type": "array", "maxItems": MAX_LANGUAGES, "items": _text(SHORT)},
-}
-LISTS_SCHEMA = {"type": "object", "properties": LISTS, "required": list(LISTS), "additionalProperties": False}
+def _lists(short, achievement):
+    experience = _object(EXPERIENCE_FIELDS, short, achievements={
+        "type": "array", "maxItems": MAX_ACHIEVEMENTS, "items": _text(achievement)})
+    return {
+        "experiences": {"type": "array", "maxItems": MAX_EXPERIENCES, "items": experience},
+        "skills": {"type": "array", "maxItems": MAX_SKILLS, "items": _text(short)},
+        "education": {"type": "array", "maxItems": MAX_EDUCATION, "items": _object(EDUCATION_FIELDS, short)},
+        "languages": {"type": "array", "maxItems": MAX_LANGUAGES, "items": _text(short)},
+    }
+
+
+def _lists_schema(lists):
+    return {"type": "object", "properties": lists, "required": list(lists), "additionalProperties": False}
+
+
+LISTS = _lists(SHORT, ACHIEVEMENT)
+LISTS_SCHEMA = _lists_schema(LISTS)
+# What Claude's reading of a CV must meet: wider than the rule, the code cuts (career/extract.py::scrub), so a line a
+# little too long does not sink the whole reading.
+SCHEMA_SHORT = 400
+SCHEMA_ACHIEVEMENT = 600
+ANALYSIS_SCHEMA = _lists_schema(_lists(SCHEMA_SHORT, SCHEMA_ACHIEVEMENT))
 SCHEMA = {"type": "object", "properties": {"identity": _object(IDENTITY_FIELDS), **LISTS},
           "required": ["identity", *LISTS], "additionalProperties": False}
 

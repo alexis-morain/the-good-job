@@ -14,7 +14,7 @@ from matching.text import clean_text
 from onboarding import cv, cv_extract
 
 TASK = "career_extract"
-SCHEMA = profile.LISTS_SCHEMA
+SCHEMA = profile.ANALYSIS_SCHEMA  # wider than the stored one: scrub cuts
 MAX_TOKENS = 12_000
 
 SYSTEM = (

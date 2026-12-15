@@ -393,6 +393,11 @@ class DuplicatesTests(SourcesMixin, TestCase):
         JobOffer.objects.filter(pk=old.pk).update(collected_at=timezone.now() - timedelta(days=8))
         self.assertEqual(collect.duplicates(result, timezone.now()), 0)
 
+    def test_an_offer_imported_from_the_earlier_tool_is_not_a_duplicate(self):
+        make_offer(self.sources["wttj"], "v0:1", match_key="comptable h f|cabinet|34172")
+        result = collect.import_items([item()], self.sources, dry_run=False)
+        self.assertEqual(collect.duplicates(result, timezone.now()), 0)
+
     def test_same_source_is_not_a_duplicate(self):
         make_offer(self.sources["hellowork"], "hw-old", match_key="comptable h f|cabinet|34172")
         result = collect.import_items([item()], self.sources, dry_run=False)
@@ -410,6 +415,12 @@ class OffersBySourceAndDomainTests(SourcesMixin, TestCase):
         by_source, by_domain = collect.offers_by_source_and_domain(collect.ImportResult(), timezone.now())
         self.assertEqual(by_source, {"ProfilCulture": 1, "Welcome to the Jungle": 2})
         self.assertEqual(by_domain, {"E": 1, "K": 1, "L": 1, "M": 1, None: 1, "M18": 1})
+
+    def test_imported_offers_are_not_counted(self):
+        make_offer(self.sources["wttj"], "a")
+        make_offer(self.sources["wttj"], "v0:2")
+        by_source, _ = collect.offers_by_source_and_domain(collect.ImportResult(), timezone.now())
+        self.assertEqual(by_source, {"Welcome to the Jungle": 1})
 
     def test_dry_run_adds_the_new_offers_of_the_run(self):
         result = collect.import_items([item()], self.sources, dry_run=True)

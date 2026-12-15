@@ -9,7 +9,9 @@ Claude returns, revalidated against CV_SCHEMA. Logs carry exit codes and excepti
     {"positions": [{"title": str, "organisation": str, "years": str}, ...],   # 12 at most
      "skills": [str, ...],                                                    # 25 at most
      "education": [str, ...]}                                                 # 8 at most
-every string 120 characters at most, stripped; "organisation" and "years" may be empty, nothing else.
+every string 120 characters at most, stripped; "organisation" and "years" may be empty, nothing else. Claude's answer
+is checked against the wider ANALYSIS_SCHEMA and cut to 120 characters by `tidy`: a line a little too long does not
+sink the whole analysis (as matching/learned.py does for its sentences).
 """
 import json
 import logging
@@ -38,22 +40,31 @@ USER_DAILY_LIMIT = 3
 WINDOW = timedelta(hours=24)
 ENV_ALLOWLIST = ("PATH", "HOME", "LANG")
 
-_TEXT = {"type": "string", "maxLength": TEXT_MAX}
-CV_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "positions": {
-            "type": "array", "maxItems": MAX_POSITIONS,
-            "items": {"type": "object",
-                      "properties": {"title": _TEXT, "organisation": _TEXT, "years": _TEXT},
-                      "required": ["title", "organisation", "years"], "additionalProperties": False},
+# Bound of the answer's schema, wider than the rule: `tidy` cuts, so a line a little too long keeps the analysis.
+SCHEMA_TEXT_MAX = 400
+
+
+def _schema(text_max):
+    text = {"type": "string", "maxLength": text_max}
+    return {
+        "type": "object",
+        "properties": {
+            "positions": {
+                "type": "array", "maxItems": MAX_POSITIONS,
+                "items": {"type": "object",
+                          "properties": {"title": text, "organisation": text, "years": text},
+                          "required": ["title", "organisation", "years"], "additionalProperties": False},
+            },
+            "skills": {"type": "array", "maxItems": MAX_SKILLS, "items": text},
+            "education": {"type": "array", "maxItems": MAX_EDUCATION, "items": text},
         },
-        "skills": {"type": "array", "maxItems": MAX_SKILLS, "items": _TEXT},
-        "education": {"type": "array", "maxItems": MAX_EDUCATION, "items": _TEXT},
-    },
-    "required": ["positions", "skills", "education"],
-    "additionalProperties": False,
-}
+        "required": ["positions", "skills", "education"],
+        "additionalProperties": False,
+    }
+
+
+CV_SCHEMA = _schema(TEXT_MAX)  # what is stored
+ANALYSIS_SCHEMA = _schema(SCHEMA_TEXT_MAX)  # what Claude's answer must meet
 
 SYSTEM = (
     "You read the text of one person's CV (résumé) for a French job-offer sorting service and extract three lists: "
@@ -110,15 +121,26 @@ class CVError(Exception):
         self.code = code
 
 
+def _cut(text):
+    """`text` stripped and cut to TEXT_MAX characters, at a space when there is one, without a dangling mark."""
+    text = text.strip()
+    if len(text) <= TEXT_MAX:
+        return text
+    cut = text[:TEXT_MAX]
+    if text[TEXT_MAX] != " " and " " in cut:
+        cut = cut[:cut.rindex(" ")]
+    return cut.rstrip(" ,;:-–—/&+(['«\"")
+
+
 def tidy(data):
-    """`data` (already in CV_SCHEMA) with its strings stripped, blank items and untitled positions dropped,
-    or {} when nothing is left."""
-    positions = [{key: position[key].strip() for key in ("title", "organisation", "years")}
+    """`data` (in ANALYSIS_SCHEMA) with its strings stripped and cut to TEXT_MAX, blank items and untitled positions
+    dropped, or {} when nothing is left. What it returns meets CV_SCHEMA."""
+    positions = [{key: _cut(position[key]) for key in ("title", "organisation", "years")}
                  for position in data["positions"]]
     result = {
         "positions": [position for position in positions if position["title"]],
-        "skills": [item.strip() for item in data["skills"] if item.strip()],
-        "education": [item.strip() for item in data["education"] if item.strip()],
+        "skills": [item for item in map(_cut, data["skills"]) if item],
+        "education": [item for item in map(_cut, data["education"]) if item],
     }
     return result if any(result.values()) else {}
 
@@ -207,7 +229,7 @@ def analyse(user, data):
     reserve(user)
     text = run_extractor(data)
     try:
-        result = llm.complete_json(TASK, SYSTEM, prompt_content(text), CV_SCHEMA, user)
+        result = llm.complete_json(TASK, SYSTEM, prompt_content(text), ANALYSIS_SCHEMA, user)
     except llm.LLMError as exc:
         logger.warning("CV not analysed: %s", type(exc).__name__)
         raise CVError("key" if isinstance(exc, llm.EngineKeyError) else "engine") from None

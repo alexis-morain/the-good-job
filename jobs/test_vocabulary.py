@@ -6,6 +6,7 @@ import importlib.util
 import json
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
 from django.test import SimpleTestCase, TestCase
 
@@ -23,12 +24,13 @@ def profile(email="nora@example.fr", jobs=(), include=(), **fields):
 
 
 class VocabularyTests(TestCase):
-    SHARES = {"expert": 0.018, "agent": 0.02, "charge": 0.03, "referencement": 0.0004, "digital": 0.009}
+    SHARES = {"expert": 0.0185, "agent": 0.0562, "responsable": 0.0529, "charge": 0.03, "referencement": 0.0004,
+              "communication": 0.0088, "digital": 0.0039}
 
-    def words(self, profiles=None, shares=None, max_share=0.003):
+    def words(self, profiles=None, shares=None, max_share=0.003, typed_max_share=0.01):
         from accounts.models import Profile
         return vocabulary.vocabulary(Profile.objects.order_by("pk") if profiles is None else profiles,
-                                     self.SHARES if shares is None else shares, max_share)
+                                     self.SHARES if shares is None else shares, max_share, typed_max_share)
 
     def test_a_common_word_of_a_typed_job_is_cut_and_a_short_job_word_stays(self):
         profile(jobs=["Expert SEO", "Agent IA"], domains=["N"])
@@ -37,6 +39,29 @@ class VocabularyTests(TestCase):
         self.assertIn("ia", words)
         self.assertNotIn("expert", words)  # 1.8 % of the titles
         self.assertNotIn("agent", words)
+
+    def test_a_typed_job_keeps_a_word_common_in_titles_but_not_the_commonest(self):
+        profile(jobs=["Responsable de la communication"], domains=["N"])
+        words = self.words()
+        self.assertIn("communication", words)  # 0.0088: the typed limit is 0.01
+        self.assertNotIn("responsable", words)  # 0.0529
+
+    def test_a_rome_label_does_not_bring_such_a_word_on_its_own(self):
+        profile(jobs=[], domains=["E"])
+        with patch.object(rome_titles, "labels", return_value={"Attaché de communication": "E1103"}):
+            self.assertNotIn("communication", self.words())
+        profile("b@example.fr", jobs=["Chargé de communication"], domains=["N"])
+        self.assertIn("communication", self.words())
+
+    def test_the_short_job_words_stay_whatever_the_limits(self):
+        profile(jobs=["Agent IA", "Expert SEO"], domains=["N"])
+        words = self.words()
+        self.assertTrue({"ia", "seo"} <= set(words))
+        self.assertFalse({"agent", "expert"} & set(words))
+
+    def test_the_typed_limit_is_never_under_the_labels_one(self):
+        profile(jobs=["Taxidermiste"], domains=["N"])
+        self.assertIn("taxidermiste", self.words(shares={"taxidermiste": 0.02}, max_share=0.05, typed_max_share=0.01))
 
     def test_the_english_equivalents_of_ia_and_rh(self):
         profile(jobs=["Agent IA", "Chargé RH"], domains=["N"])
@@ -50,7 +75,9 @@ class VocabularyTests(TestCase):
     def test_a_share_equal_to_the_limit_stays(self):
         profile(jobs=["Taxidermiste"], domains=["N"])
         self.assertIn("taxidermiste", self.words(shares={"taxidermiste": 0.003}))
-        self.assertNotIn("taxidermiste", self.words(shares={"taxidermiste": 0.0031}))
+        self.assertNotIn("taxidermiste", self.words(shares={"taxidermiste": 0.0101}))
+        self.assertIn("taxidermiste", self.words(shares={"taxidermiste": 0.0031}))  # typed: the wider limit
+        self.assertIn("taxidermiste", self.words(shares={"taxidermiste": 0.01}))
 
     def test_words_are_folded_without_accents_marks_and_short_words(self):
         profile(jobs=["Chargé·e de référencement (H/F)", "Ouvrier en BTP"], domains=["N"])
@@ -87,7 +114,7 @@ class VocabularyTests(TestCase):
     def test_a_required_keyword_of_one_word_is_cut_like_the_others_a_phrase_goes_whole(self):
         profile(jobs=[], include=["expert", "chef de projet web", "Sage"], domains=["N"])
         words = self.words()
-        self.assertNotIn("expert", words)
+        self.assertNotIn("expert", words)  # 1.85 %, over the typed limit
         self.assertIn("sage", words)
         self.assertIn("chef de projet web", words)
 

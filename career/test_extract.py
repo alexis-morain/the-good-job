@@ -8,7 +8,7 @@ from django.test import TestCase, override_settings
 from accounts import events
 from accounts.models import OnboardingEvent
 from accounts.testing import make_profile
-from career import extract
+from career import extract, profile
 from llm import fake
 from onboarding import cv
 from onboarding.testing import make_pdf
@@ -43,6 +43,16 @@ class AnalyseTests(TestCase):
         self.assertEqual(result["skills"], ["Régie son"])  # the one with an address is emptied, then dropped
         self.assertNotIn("identity", result)
 
+    def test_a_line_a_little_too_long_is_cut_and_the_reading_succeeds(self):
+        long_lists = {**LISTS, "skills": ["Régie son " * 20], "education": [{
+            "title": "Diplôme des métiers d’art " * 8, "school": "Université fictive", "year": "2018"}]}
+        fake.set_response(extract.TASK, long_lists)
+        with extractor_returns():
+            result = extract.analyse(self.user, make_pdf())
+        self.assertLessEqual(len(result["skills"][0]), profile.SHORT)
+        self.assertLessEqual(len(result["education"][0]["title"]), profile.SHORT)
+        profile.normalize({"identity": dict.fromkeys(profile.IDENTITY_FIELDS, ""), **result})  # meets the stored schema
+
     def test_claude_reads_the_redacted_text_between_tags_and_never_the_address(self):
         fake.set_response(extract.TASK, LISTS)
         with extractor_returns():
@@ -52,6 +62,7 @@ class AnalyseTests(TestCase):
         self.assertTrue(call.user_content.startswith("<cv>"))
         self.assertNotIn("nora@example.fr", call.user_content)
         self.assertEqual(call.schema, extract.SCHEMA)
+        self.assertEqual(extract.SCHEMA, profile.ANALYSIS_SCHEMA)
 
     def test_counted_in_the_cv_limit_even_when_it_fails(self):
         fake.set_response(extract.TASK, {"experiences": [], "skills": [], "education": [], "languages": []})

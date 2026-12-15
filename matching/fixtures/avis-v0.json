@@ -1,0 +1,11 @@
+[
+  {"v0_id": 101, "source_v0": "profilculture", "url": "https://example.fr/offres/regie-festival?utm_source=mail", "titre": "Régisseuse de festival",
+   "structure": "Festival des Arches", "lieu": "Nantes", "contrat": "CDI", "pays": "FR", "date_publication": "2026-12-01",
+   "first_seen": "2026-12-02T08:30:00", "sent_on": "2026-12-03", "avis": "yes", "postule": true},
+  {"v0_id": 102, "source_v0": "service_civique", "url": "https://example.fr/missions/mediation/", "titre": "Médiation culturelle",
+   "structure": "Médiathèque de Vanves", "lieu": "Vanves", "contrat": "SERVICE_CIVIQUE", "pays": "FR", "date_publication": null,
+   "first_seen": "2026-12-04T09:00:00", "sent_on": null, "avis": "no", "postule": false},
+  {"v0_id": 103, "source_v0": "hachette", "url": "https://example.fr/jobs/103", "titre": "Assistant d’édition",
+   "structure": "Maison d’édition Lune", "lieu": "London", "contrat": "INCONNU", "pays": "GB", "date_publication": "2026-12-05",
+   "first_seen": "2026-12-05T10:00:00", "sent_on": "2026-12-06", "avis": "maybe", "postule": false}
+]

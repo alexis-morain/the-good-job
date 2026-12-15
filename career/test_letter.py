@@ -43,6 +43,20 @@ class PrepareTests(TestCase):
         for sent in ("Théâtre des Essais", "spectacle vivant", "Gestion de 40 techniciens"):
             self.assertIn(sent, call.user_content)
 
+    def test_a_text_a_little_over_the_limit_is_cut(self):
+        base = GOOD["pourquoi_nous"]
+        longer = " ".join([base] * (letter.LIMITS["pourquoi_nous"] // len(base) + 2))
+        self.assertTrue(letter.LIMITS["pourquoi_nous"] < len(longer) <= int(letter.LIMITS["pourquoi_nous"]
+                                                                          * letter.SCHEMA_MARGIN))
+        fake.set_response(letter.TASK, {**GOOD, "pourquoi_nous": longer})
+        texts = letter.prepare(self.user, self.offer)
+        self.assertLessEqual(len(texts["pourquoi_nous"]), letter.LIMITS["pourquoi_nous"])
+
+    def test_a_text_far_over_the_limit_fails_the_answer(self):
+        fake.set_response(letter.TASK, {**GOOD, "objet": "a" * (int(letter.LIMITS["objet"] * letter.SCHEMA_MARGIN) + 1)})
+        with self.assertRaises(letter.Failed):
+            letter.prepare(self.user, self.offer)
+
     def test_works_without_parcours(self):
         CareerProfile.objects.all().delete()
         fake.set_response(letter.TASK, {**GOOD, "lettre": "Madame, Monsieur,\n\nVotre saison au Théâtre des Essais "

@@ -25,21 +25,32 @@ TASK = "cv_offer"
 ACCROCHE = 300
 MAX_SKILLS = 15
 LABEL = {"type": "string", "maxLength": 8}
-SCHEMA = {
-    "type": "object",
-    "properties": {
-        "accroche": {"type": "string", "maxLength": ACCROCHE},
-        "experiences": {"type": "array", "maxItems": profile.MAX_EXPERIENCES, "items": {
-            "type": "object", "required": ["id", "achievements"], "additionalProperties": False,
-            "properties": {"id": LABEL, "achievements": {"type": "array", "maxItems": profile.MAX_ACHIEVEMENTS, "items": {
-                "type": "object", "required": ["id", "text"], "additionalProperties": False,
-                "properties": {"id": LABEL, "text": {"type": "string", "maxLength": profile.ACHIEVEMENT}}}}}}},
-        "skills": {"type": "array", "maxItems": MAX_SKILLS, "items": LABEL},
-    },
-    "required": ["accroche", "experiences", "skills"],
-    "additionalProperties": False,
-}
+
+
+def _schema(accroche, achievement):
+    return {
+        "type": "object",
+        "properties": {
+            "accroche": {"type": "string", "maxLength": accroche},
+            "experiences": {"type": "array", "maxItems": profile.MAX_EXPERIENCES, "items": {
+                "type": "object", "required": ["id", "achievements"], "additionalProperties": False,
+                "properties": {"id": LABEL, "achievements": {
+                    "type": "array", "maxItems": profile.MAX_ACHIEVEMENTS, "items": {
+                        "type": "object", "required": ["id", "text"], "additionalProperties": False,
+                        "properties": {"id": LABEL, "text": {"type": "string", "maxLength": achievement}}}}}}},
+            "skills": {"type": "array", "maxItems": MAX_SKILLS, "items": LABEL},
+        },
+        "required": ["accroche", "experiences", "skills"],
+        "additionalProperties": False,
+    }
+
+
+SCHEMA = _schema(ACCROCHE, profile.ACHIEVEMENT)  # what a choice is, and what the page sends back
 POSTED_MAX = 20_000
+# Claude's answer is read against a wider schema, then `_fit` cuts its two free texts to their rule, so that the choice
+# the page sends back still meets SCHEMA (read_choice). The labels (ids) stay strict: they point at the parcours.
+WIDE = 1.5
+ANALYSIS_SCHEMA = _schema(int(ACCROCHE * WIDE), int(profile.ACHIEVEMENT * WIDE))
 
 MESSAGES = {
     "empty": "Votre parcours est vide : remplissez-le d’abord, il sert de base au CV.",
@@ -160,12 +171,23 @@ def build(choice, data, offer):
             "education": [dict(item) for item in data["education"]], "languages": list(data["languages"])}
 
 
+def _fit(choice):
+    """`choice` (in ANALYSIS_SCHEMA) with its accroche and its rewordings cut to their rule (in SCHEMA)."""
+    def cut(text, limit):
+        return clean_text(text, limit) if len(text) > limit else text
+
+    return {**choice, "accroche": cut(choice["accroche"], ACCROCHE),
+            "experiences": [{**experience, "achievements": [{**item, "text": cut(item["text"], profile.ACHIEVEMENT)}
+                                                            for item in experience["achievements"]]}
+                            for experience in choice["experiences"]]}
+
+
 def prepare(user, offer):
     """(choice, cv) for `user` and `offer`, stored nowhere. Raises Failed."""
     data = parcours_of(user)
     check_key(user)
     try:
-        choice = llm.complete_json(TASK, SYSTEM, content(offer, data), SCHEMA, user)
+        choice = _fit(llm.complete_json(TASK, SYSTEM, content(offer, data), ANALYSIS_SCHEMA, user))
     except llm.LLMError as exc:
         logger.warning("CV of user %s not prepared: %s", user.pk, type(exc).__name__)
         raise Failed("key" if isinstance(exc, llm.EngineKeyError) else "engine") from None

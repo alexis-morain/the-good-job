@@ -369,6 +369,11 @@ class CounterTextTests(FilterTestCase):
     def test_no_offer_at_all_hides_the_line(self):
         self.assertIsNone(counter_text({"version": 1}, self.now, ["E"]))
 
+    def test_expired_offers_are_not_counted(self):
+        self.offer()
+        self.offer(expires_at=self.now - timedelta(minutes=1))
+        self.assertIn("1 offre passait", counter_text({"version": 1}, self.now, ["E"]))
+
     def test_plural(self):
         for _ in range(5):
             self.offer()

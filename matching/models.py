@@ -27,6 +27,9 @@ class Score(models.Model):
     category = models.CharField("catégorie", max_length=20, choices=Category)
     is_exploration = models.BooleanField("exploration", default=False)
     sent_on = models.DateField("envoyée le", null=True, blank=True)
+    # A neutral row written by importer_avis_v0 so that « Mes offres » lists an offer judged in the earlier tool: its
+    # score and its reason say nothing and are never shown as Claude's.
+    imported = models.BooleanField("reprise de l’ancien outil", default=False)
 
     class Meta:
         verbose_name = "note"

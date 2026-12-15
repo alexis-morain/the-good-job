@@ -3,8 +3,11 @@
 The actor keeps a job only when its title holds one of `titleKeywords`, as a whole word. The words come from what
 the active profiles can receive: the labels of the ROME codes of their domains, the jobs they typed and the
 keywords they require. A word that is common in job titles (« expert », « responsable ») would let a fifth of all
-offers in for nothing: it is cut when its share of the reference titles is above `SCRAPER_VOCAB_MAX_SHARE`. The
-short words that name a job on their own (`SHORT_JOB_WORDS`: « ia », « seo », « rh »...) always stay.
+offers in for nothing: it is cut when its share of the reference titles is above a limit. The words of the ROME labels
+answer to `SCRAPER_VOCAB_MAX_SHARE`; the words the person typed themselves (their jobs, their one-word required
+keywords) answer to the wider `SCRAPER_VOCAB_TYPED_MAX_SHARE` (plan of 01/12, note of 15/12): « communication »
+(0.0088) of « Responsable de la communication » is the job they look for, while « responsable » (0.0529) stays cut.
+The short words that name a job on their own (`SHORT_JOB_WORDS`: « ia », « seo », « rh »...) always stay.
 
 The share of a word comes from a table shipped with the code, `jobs/data/title-word-share.json.gz` (word -> share of
 the titles holding it), built once by `scripts/build_title_word_share.py` on the titles of the database before any
@@ -60,38 +63,43 @@ def word_shares(titles, min_share=MIN_SHARE):
 
 
 def _profile_texts(profile):
-    """(texts cut into words, required phrases of several words) of one profile; what does not read gives nothing,
-    the rest of the profile still counts."""
+    """(labels of the domains, texts the person typed, required phrases of several words) of one profile, the first
+    two cut into words; what does not read gives nothing, the rest of the profile still counts."""
     try:
         domains = set(rome.normalize_domains(profile.domains))
     except ValueError:
         domains = set()
     texts = [label for label, code in rome_titles.labels().items() if rome.domain_for_rome(code) in domains]
-    texts += [job for job in preferences.postes(profile.weighted_preferences) if isinstance(job, str)]
+    typed = [job for job in preferences.postes(profile.weighted_preferences) if isinstance(job, str)]
     phrases = []
     try:
         include = criteria.normalize(profile.hard_criteria).get("keywords", {}).get("include", [])
     except (ValueError, KeyError, TypeError, AttributeError):
         include = []
     for keyword in include:
-        (phrases if len(fold(strip_marks(keyword)).split()) > 1 else texts).append(keyword)
-    return texts, phrases
+        (phrases if len(fold(strip_marks(keyword)).split()) > 1 else typed).append(keyword)
+    return texts, typed, phrases
 
 
-def vocabulary(profiles, shares=None, max_share=None):
+def vocabulary(profiles, shares=None, max_share=None, typed_max_share=None):
     """The `titleKeywords` for these profiles: a sorted list of folded words, then the required phrases as they
-    fold, without duplicates. `shares` and `max_share` default to the shipped table and the setting."""
+    fold, without duplicates. `shares`, `max_share` (the ROME labels' limit) and `typed_max_share` (the person's own
+    words; never below `max_share`) default to the shipped table and the settings."""
     if shares is None:
         shares = share_table()
-    if max_share is None:
+    if max_share is None or typed_max_share is None:
         from django.conf import settings
-        max_share = settings.SCRAPER_VOCAB_MAX_SHARE
+        max_share = settings.SCRAPER_VOCAB_MAX_SHARE if max_share is None else max_share
+        typed_max_share = (settings.SCRAPER_VOCAB_TYPED_MAX_SHARE if typed_max_share is None
+                           else typed_max_share)
+    typed_max_share = max(typed_max_share, max_share)
     words, phrases = set(), set()
     for profile in profiles:
-        texts, own_phrases = _profile_texts(profile)
-        for text in texts:
-            words |= {word for word in words_of(text)
-                      if word in SHORT_JOB_WORDS or shares.get(word, 0) <= max_share}
+        labels, typed, own_phrases = _profile_texts(profile)
+        for texts, limit in ((labels, max_share), (typed, typed_max_share)):
+            for text in texts:
+                words |= {word for word in words_of(text)
+                          if word in SHORT_JOB_WORDS or shares.get(word, 0) <= limit}
         phrases |= {" ".join(fold(strip_marks(phrase)).split()) for phrase in own_phrases}
     words |= {ENGLISH[word] for word in words if word in ENGLISH}
     return sorted(words | phrases)

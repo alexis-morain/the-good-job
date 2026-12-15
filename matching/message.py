@@ -25,9 +25,13 @@ from onboarding import redact, summary
 
 TASK = "message"
 LIMITS = {"objet": 80, "mail": 900, "linkedin": 300}
+# Bound of the schema, wider than the rule: clean_text and clean_lines cut, so a text a little too long does not sink
+# the answer.
+SCHEMA_MARGIN = 1.5
 SCHEMA = {
     "type": "object",
-    "properties": {field: {"type": "string", "minLength": 1, "maxLength": limit} for field, limit in LIMITS.items()},
+    "properties": {field: {"type": "string", "minLength": 1, "maxLength": int(limit * SCHEMA_MARGIN)}
+                   for field, limit in LIMITS.items()},
     "required": list(LIMITS),
     "additionalProperties": False,
 }

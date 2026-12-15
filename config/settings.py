@@ -183,6 +183,8 @@ SCRAPER_MAX_RESULTS_PER_SOURCE = env_int("SCRAPER_MAX_RESULTS_PER_SOURCE", 1000)
 # filter, and filtered by the vocabulary of the active profiles (jobs/vocabulary.py). A word held by a larger share
 # of the reference titles than this is left out of the vocabulary.
 SCRAPER_VOCAB_MAX_SHARE = env_float("SCRAPER_VOCAB_MAX_SHARE", 0.003)
+# Same limit for the words the person typed (their jobs, their one-word required keywords): jobs/vocabulary.py.
+SCRAPER_VOCAB_TYPED_MAX_SHARE = env_float("SCRAPER_VOCAB_TYPED_MAX_SHARE", 0.01)
 # The night also gives every collection a deadline that leaves time to the scoring (supervision/slots.py).
 # 15 cut ProfilCulture, HelloWork and Taleez on 18/10; the sources run side by side, under SCRAPER_TIMEOUT_S.
 SCRAPER_MAX_MINUTES_PER_SOURCE = env_int("SCRAPER_MAX_MINUTES_PER_SOURCE", 30)

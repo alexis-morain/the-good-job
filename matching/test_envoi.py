@@ -4,7 +4,7 @@ from datetime import date
 from io import StringIO
 from unittest import mock
 
-from django.core import mail as django_mail
+from django.core import mail as django_mail, signing
 from django.core.management import CommandError, call_command
 from django.test import TestCase, override_settings
 from django.utils import timezone as django_timezone
@@ -24,6 +24,10 @@ MONDAY, SATURDAY = "2026-10-19", "2026-10-17"
 @override_settings(EMAIL_BACKEND=LOCMEM, CLAUDE_ENGINE="fake", DEV_EMAILS=[])
 class EnvoiTests(OfferMaker, TestCase):
     def setUp(self):
+        # The unsubscribe token is signed with the second: two calls a second apart gave two different links.
+        stamp = mock.patch.object(signing.TimestampSigner, "timestamp", return_value=signing.b62_encode(1_800_000_000))
+        stamp.start()
+        self.addCleanup(stamp.stop)
         self.now = django_timezone.now()
         self.source = make_source()
         self.nora = make_profile("nora@example.fr").user

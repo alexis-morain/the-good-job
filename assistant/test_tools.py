@@ -157,6 +157,18 @@ class ReadTests(ToolCase):
         detail = self.call("offre", {"offre_id": offer.pk})
         self.assertEqual((detail["resume"], detail["raison"]), ("", ""))
 
+    def test_a_row_imported_from_the_earlier_tool_has_no_score_nor_reason_but_its_origin(self):
+        offer = self.offer(title="Chargée de projet", employer="Atelier")
+        Score.objects.create(user=self.user, offer=offer, score=0, category=Score.Category.DISCARDED, imported=True)
+        Feedback.objects.create(user=self.user, offer=offer, verdict="yes")
+        detail = self.call("offre", {"offre_id": offer.pk})
+        self.assertNotIn("note", detail)
+        self.assertNotIn("raison", detail)
+        self.assertEqual((detail["origine"], detail["avis"]), ("ancien outil", "oui"))
+        native = self.scored(0)
+        row = self.call("offre", {"offre_id": native.pk})
+        self.assertEqual((row["note"], "origine" in row), (0, False))
+
     def test_mon_profil_gives_the_summary_and_the_answers_never_the_cv(self):
         type(self.profile).objects.filter(pk=self.profile.pk).update(
             summary_text="Je cherche un poste de chargée de marketing.", learned_summary="Vous aimez les ateliers.",

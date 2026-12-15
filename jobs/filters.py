@@ -258,7 +258,8 @@ def counter_text(criteria, now, domains):
         return None
     filters = _filters(criteria)
     passing = _passing(filters)
-    offers = _offers(now - WEEK, domains)
+    # Offers expired already (the verdicts imported from the earlier tool) are no one's to come.
+    offers = _offers(now - WEEK, domains).filter(Q(expires_at__isnull=True) | Q(expires_at__gt=now))
     yesterday = Q(collected_at__gte=now - WINDOW)
     counts = offers.aggregate(day=_count(yesterday & passing), week=_count(passing))
     if counts["week"] == 0:

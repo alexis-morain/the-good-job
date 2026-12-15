@@ -31,6 +31,9 @@ from onboarding.rome import DOMAINS
 from supervision.redaction import redact_text
 
 BATCH_SIZE = 500
+# External id of the offers matching.importer_avis_v0 writes from the earlier tool: never collected, so never in the
+# report of a night nor a duplicate of an offer collected tonight.
+IMPORTED_PREFIX = "v0:"
 WINDOW = timedelta(days=7)  # duplicates and the counts by source and by domain
 MAX_FULL_TEXT = 50_000
 MAX_AMOUNT = Decimal(10_000_000)
@@ -510,8 +513,8 @@ def duplicates(result, now):
         sources_by_key[key] |= result.run_keys.get(key, set())
     wanted = sorted(wanted)
     for start in range(0, len(wanted), BATCH_SIZE):
-        rows = JobOffer.objects.filter(match_key__in=wanted[start:start + BATCH_SIZE],
-                                       collected_at__gte=now - WINDOW)
+        rows = JobOffer.objects.exclude(external_id__startswith=IMPORTED_PREFIX).filter(
+            match_key__in=wanted[start:start + BATCH_SIZE], collected_at__gte=now - WINDOW)
         for key, source_id in rows.values_list("match_key", "source_id").distinct():
             sources_by_key[key].add(source_id)
     return sum(1 for offer in result.new_offers
@@ -523,7 +526,8 @@ def offers_by_source_and_domain(result, now):
     adds its new offers, which are not in the database."""
     sources = {source.pk: source for source in Source.objects.all()}
     groups = Counter()
-    rows = (JobOffer.objects.filter(collected_at__gte=now - WINDOW).values("source_id", "rome_code")
+    rows = (JobOffer.objects.exclude(external_id__startswith=IMPORTED_PREFIX).filter(collected_at__gte=now - WINDOW)
+            .values("source_id", "rome_code")
             .annotate(offers=Count("id")))
     for row in rows:
         groups[row["source_id"], row["rome_code"]] += row["offers"]
