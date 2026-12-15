@@ -2,7 +2,6 @@ import functools
 import logging
 import os
 
-from django.conf import settings
 from django.contrib.auth import logout
 from django.contrib.auth.decorators import login_required
 from django.http import Http404, JsonResponse
@@ -11,6 +10,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
+import llm
 from accounts import deletion, events, openrouter, unsubscribe
 from accounts.models import OnboardingEvent, OpenRouterKey, Profile, SummaryStatus, User
 from accounts.views import private_headers
@@ -602,7 +602,7 @@ def my_search_block(request, block):
 def _key_row(user):
     """The OpenRouter row of « Mes données » and of the deletion screen: the key's state and the link to its page."""
     row = OpenRouterKey.objects.filter(user_id=user.pk).first()
-    return {"key_required": settings.CLAUDE_ENGINE == "api", "key_connected": row is not None,
+    return {"key_required": llm.needs_openrouter_key(user), "key_connected": row is not None,
             "key_connected_at": row and row.connected_at,
             "key_refused": bool(row and row.refused_since), "key_url": row and openrouter.key_url(row.fingerprint)}
 

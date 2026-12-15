@@ -7,10 +7,11 @@ from config.env import fernet_keys
 
 
 class FernetKeysSettingTests(SimpleTestCase):
-    def test_absent_is_refused_under_the_api_engine(self):
-        for environ in ({}, {"OPENROUTER_KEYS_FERNET": ""}, {"OPENROUTER_KEYS_FERNET": " , "}):
-            with self.subTest(environ=environ), self.assertRaises(ImproperlyConfigured):
-                fernet_keys("api", environ)
+    def test_absent_is_refused_under_the_api_and_mixte_engines(self):
+        for engine in ("api", "mixte"):
+            for environ in ({}, {"OPENROUTER_KEYS_FERNET": ""}, {"OPENROUTER_KEYS_FERNET": " , "}):
+                with self.subTest(engine=engine, environ=environ), self.assertRaises(ImproperlyConfigured):
+                    fernet_keys(engine, environ)
 
     def test_absent_is_fine_under_the_other_engines(self):
         for engine in ("fake", "oauth", ""):

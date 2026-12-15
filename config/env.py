@@ -150,11 +150,11 @@ def publisher_identity(debug, resend_api_key, environ=None):
 
 def fernet_keys(engine, environ=None):
     """OPENROUTER_KEYS_FERNET: Fernet keys separated by commas, the first seals and all of them open (a leaked key
-    can be rotated out, accounts/openrouter.py). Required under the api engine; read whenever set, so a typo stops
+    can be rotated out, accounts/openrouter.py). Required under the api and mixte engines; read whenever set, so a typo stops
     the start. The errors never repeat a value."""
     keys = env_list("OPENROUTER_KEYS_FERNET", environ=environ)
-    if not keys and engine == "api":
-        raise ImproperlyConfigured("OPENROUTER_KEYS_FERNET must be set when CLAUDE_ENGINE is api.")
+    if not keys and engine in ("api", "mixte"):
+        raise ImproperlyConfigured("OPENROUTER_KEYS_FERNET must be set when CLAUDE_ENGINE is api or mixte.")
     for key in keys:
         try:
             Fernet(key)

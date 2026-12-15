@@ -409,6 +409,34 @@ class DryRunTests(DeployCase):
                                          env_file=self.write_env(drop=(key,)))
                 self.assertRefused(result, key)
 
+    def test_mixte_engine_is_opt_in_from_the_shell(self):
+        result = self.dry_run(extra={"TRI_DEPLOY_ENGINE": "mixte"},
+                              env_file=self.write_env(override={"DEV_EMAILS": "dev@example.org",
+                                                                "BETA_CAPACITY": "7"}))
+        for name in ("web", "scheduler"):
+            values = self.kept(name)
+            self.assertEqual(values["CLAUDE_ENGINE"], "mixte")
+            self.assertEqual(values["DEV_EMAILS"], "dev@example.org")
+            self.assertEqual(values["CLAUDE_CODE_OAUTH_TOKEN"], SECRETS["CLAUDE_CODE_OAUTH_TOKEN"])
+            self.assertEqual(values["OPENROUTER_API_KEY"], SECRETS["OPENROUTER_API_KEY"])
+            self.assertEqual(values["OPENROUTER_KEYS_FERNET"], SECRETS["OPENROUTER_KEYS_FERNET"])
+            self.assertNotIn("ANTHROPIC_API_KEY", values)
+            # the capacity is the one of the .env, not forced to the number of developers as under oauth
+            self.assertEqual(values["BETA_CAPACITY"], "7")
+        litestream = self.kept("litestream")
+        for key in ("CLAUDE_CODE_OAUTH_TOKEN", "OPENROUTER_API_KEY", "OPENROUTER_KEYS_FERNET", "DEV_EMAILS"):
+            self.assertNotIn(key, litestream)
+        output = self.output(result) + self.compose_out.read_text()
+        for key in ("CLAUDE_CODE_OAUTH_TOKEN", "OPENROUTER_API_KEY", "OPENROUTER_KEYS_FERNET"):
+            self.assertNotIn(SECRETS[key], output)
+
+    def test_mixte_engine_needs_dev_emails_the_token_and_both_openrouter_keys(self):
+        for key in ("DEV_EMAILS", "CLAUDE_CODE_OAUTH_TOKEN", "OPENROUTER_API_KEY", "OPENROUTER_KEYS_FERNET"):
+            with self.subTest(key=key):
+                result = self.run_script("--dry-run", extra={"TRI_DEPLOY_ENGINE": "mixte"},
+                                         env_file=self.write_env(drop=(key,)))
+                self.assertRefused(result, key)
+
     def test_the_openrouter_keys_go_to_the_site_and_the_scheduler_never_to_litestream(self):
         result = self.dry_run()
         for name in ("web", "scheduler"):

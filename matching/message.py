@@ -15,7 +15,6 @@ message refused, with no second try); the mail keeps its line breaks.
 import logging
 from urllib.parse import quote
 
-from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 
@@ -134,7 +133,7 @@ def _has_working_key(user):
 
 def prepare(user, offer, recipient=None):
     """The checked texts for `user` and `offer`, stored nowhere. Raises Failed."""
-    if settings.CLAUDE_ENGINE == "api" and not _has_working_key(user):
+    if llm.needs_openrouter_key(user) and not _has_working_key(user):
         raise Failed("key")
     try:
         profile = Profile.objects.select_related("user").get(user_id=user.pk)  # a real User, not the request's proxy

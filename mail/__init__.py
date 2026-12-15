@@ -46,6 +46,7 @@ def send(template, to, context, headers=None):
     if not is_valid_address(to):
         raise MailRefused("Invalid recipient address.")
     # The Max token may only serve the developers (Anthropic's rules): with the oauth engine, nobody else is mailed.
+    # Under mixte only the developers are served by the token and the others pay on their own key: mail goes to anyone.
     engine = (settings.CLAUDE_ENGINE or "").strip().lower()
     if engine == "oauth" and to.lower() not in [address.lower() for address in settings.DEV_EMAILS]:
         raise MailRefused("CLAUDE_ENGINE is oauth and the recipient is not in DEV_EMAILS.")

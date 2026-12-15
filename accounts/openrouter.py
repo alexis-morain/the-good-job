@@ -20,6 +20,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 
+import llm
 import mail
 from accounts import journal
 from accounts.models import OpenRouterKey, User
@@ -71,9 +72,10 @@ def is_connected(user):
 
 
 def must_connect(user):
-    """True when `user` has to connect OpenRouter before anything else: only under the api engine, the `fake` and
-    `oauth` engines keep the journey as it was (plan 2026-10-27, decision 3.8)."""
-    return settings.CLAUDE_ENGINE == "api" and not is_connected(user)
+    """True when `user` has to connect OpenRouter before anything else: only when their calls go out on their own key
+    (the api engine, or mixte for an account outside DEV_EMAILS); the `fake` and `oauth` engines keep the journey as
+    it was (plan 2026-10-27, decision 3.8)."""
+    return llm.needs_openrouter_key(user) and not is_connected(user)
 
 
 @sensitive_variables("key")

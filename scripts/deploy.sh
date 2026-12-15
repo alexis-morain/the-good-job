@@ -22,6 +22,10 @@
 # seules adresses de DEV_EMAILS, sur le jeton Max. Le jeton part alors (web et scheduler), DEV_EMAILS vient de
 # ENV_FILE, aucune clé OpenRouter ne part (seules les clés Fernet, qui scellent aussi les clés treg) et
 # BETA_CAPACITY vaut le nombre d'adresses de DEV_EMAILS. Les garde-fous de llm/core.py et mail.send refusent tout autre compte.
+# Autre exception : TRI_DEPLOY_ENGINE=mixte. Les appels pour un compte de DEV_EMAILS passent par le jeton Max, ceux pour
+# toute autre personne par sa propre clé OpenRouter, les appels partagés (pré-passe) toujours par OPENROUTER_API_KEY du
+# site (llm.engine_for). Web et scheduler reçoivent alors DEV_EMAILS, le jeton Max, OPENROUTER_API_KEY et les clés
+# Fernet ; BETA_CAPACITY est lu dans ENV_FILE comme sous api. Jamais de jeton ni de clé dans litestream.
 #
 # Le dépôt est public : aucune valeur d'infrastructure ici. Tout vient de variables d'environnement obligatoires,
 # sans défaut, à exporter dans le shell (pas dans le dépôt) :
@@ -32,7 +36,7 @@
 #   TRI_DEPLOY_PORT     port publié pour cloudflared (vers le port 8000 du conteneur web)
 #   TRI_DEPLOY_DOMAIN   domaine public du site
 #   TRI_DEPLOY_DIR      dossier de l'app sur l’hôte (chemin absolu, deux niveaux au moins)
-# Facultatifs : TRI_DEPLOY_ENGINE (api par défaut, ou oauth, voir plus haut), ENV_FILE (défaut .env du dépôt), COMPOSE_OUT (défaut /tmp/tri-offres-compose.yaml, --dry-run).
+# Facultatifs : TRI_DEPLOY_ENGINE (api par défaut, ou oauth ou mixte, voir plus haut), ENV_FILE (défaut .env du dépôt), COMPOSE_OUT (défaut /tmp/tri-offres-compose.yaml, --dry-run).
 # Pour les tests seulement : TRI_DEPLOY_KEEP_DIR, dossier privé (700) où --dry-run recopie les trois fichiers
 # d'environnement avant de les effacer.
 #
@@ -69,7 +73,7 @@ TXT
 }
 
 ENGINE="${TRI_DEPLOY_ENGINE:-api}"
-case "$ENGINE" in api|oauth) ;; *) die "TRI_DEPLOY_ENGINE : api ou oauth." ;; esac
+case "$ENGINE" in api|oauth|mixte) ;; *) die "TRI_DEPLOY_ENGINE : api, oauth ou mixte." ;; esac
 
 MODE="deploy"
 case "${1:-}" in
@@ -245,16 +249,23 @@ put_node_fixed() {
   put_fixed "$1" CLAUDE_ENGINE "$ENGINE"
   put_fixed "$1" TRUST_CF_CONNECTING_IP 1
   put_fixed "$1" SCRAPER_PROXY_REQUIRED 1
-  if [ "$ENGINE" = "api" ]; then
-    put_fixed "$1" DEV_EMAILS ""
-    # The site's OpenRouter key serves the shared calls only; a person's calls go out on their own key, sealed with
-    # these Fernet keys (llm/api.py, accounts/openrouter.py). No ANTHROPIC_API_KEY: the engine never reads it.
-    take "$1" OPENROUTER_API_KEY req
-  else
-    take "$1" DEV_EMAILS req v_emails
-    take "$1" CLAUDE_CODE_OAUTH_TOKEN req
-    put_fixed "$1" BETA_CAPACITY "$(printf '%s' "$DEV_EMAILS_VALUE" | tr ',' '\n' | grep -c .)"
-  fi
+  case "$ENGINE" in
+    api)
+      put_fixed "$1" DEV_EMAILS ""
+      # The site's OpenRouter key serves the shared calls only; a person's calls go out on their own key, sealed with
+      # these Fernet keys (llm/api.py, accounts/openrouter.py). No ANTHROPIC_API_KEY: the engine never reads it.
+      take "$1" OPENROUTER_API_KEY req ;;
+    mixte)
+      # DEV_EMAILS are served by the Max token, everyone else and every shared call by OpenRouter (llm.engine_for):
+      # both credentials go in. BETA_CAPACITY comes from ENV_FILE like under api (the people pay for themselves).
+      take "$1" DEV_EMAILS req v_emails
+      take "$1" CLAUDE_CODE_OAUTH_TOKEN req
+      take "$1" OPENROUTER_API_KEY req ;;
+    *)
+      take "$1" DEV_EMAILS req v_emails
+      take "$1" CLAUDE_CODE_OAUTH_TOKEN req
+      put_fixed "$1" BETA_CAPACITY "$(printf '%s' "$DEV_EMAILS_VALUE" | tr ',' '\n' | grep -c .)" ;;
+  esac
   # Whatever the engine: these Fernet keys seal the treg keys too (treg/keys.py), not only the OpenRouter ones.
   take "$1" OPENROUTER_KEYS_FERNET req v_fernet
 }
@@ -330,7 +341,7 @@ verify_env_files() {
     grep -qvE '^[A-Z][A-Z0-9_]*=[^$]*$' "$file" && die "$name.env : une ligne n’est pas une affectation simple."
     [ -z "$(cut -d= -f1 "$file" | sort | uniq -d)" ] || die "$name.env : clé en double."
     grep -qE '^APIFY_[A-Z0-9_]*=' "$file" && die "$name.env : clé interdite."
-    [ "$ENGINE" = "oauth" ] && [ "$name" != "litestream" ] && continue
+    [ "$ENGINE" != "api" ] && [ "$name" != "litestream" ] && continue
     grep -qE '^CLAUDE_CODE_OAUTH_TOKEN=' "$file" && die "$name.env : clé interdite."
   done
   for name in web scheduler; do
@@ -338,13 +349,19 @@ verify_env_files() {
     grep -qx 'DJANGO_DEBUG=0' "$file" || die "$name.env : DJANGO_DEBUG=0 manque."
     grep -qx 'SCRAPER_PROXY_REQUIRED=1' "$file" || die "$name.env : SCRAPER_PROXY_REQUIRED=1 manque."
     grep -qx "CLAUDE_ENGINE=$ENGINE" "$file" || die "$name.env : CLAUDE_ENGINE=$ENGINE manque."
-    if [ "$ENGINE" = "api" ]; then
-      grep -qx 'DEV_EMAILS=' "$file" || die "$name.env : DEV_EMAILS doit être vide."
-    else
-      grep -qE '^DEV_EMAILS=.+' "$file" || die "$name.env : DEV_EMAILS ne doit pas être vide en oauth."
-      grep -qE '^(ANTHROPIC_API_KEY|OPENROUTER_API_KEY)=' "$file" \
-        && die "$name.env : pas de clé OpenRouter ni Anthropic en oauth."
-    fi
+    case "$ENGINE" in
+      api)
+        grep -qx 'DEV_EMAILS=' "$file" || die "$name.env : DEV_EMAILS doit être vide." ;;
+      mixte)
+        grep -qE '^DEV_EMAILS=.+' "$file" || die "$name.env : DEV_EMAILS ne doit pas être vide en mixte."
+        grep -qE '^CLAUDE_CODE_OAUTH_TOKEN=.+' "$file" || die "$name.env : CLAUDE_CODE_OAUTH_TOKEN manque en mixte."
+        grep -qE '^OPENROUTER_API_KEY=.+' "$file" || die "$name.env : OPENROUTER_API_KEY manque en mixte."
+        grep -qE '^ANTHROPIC_API_KEY=' "$file" && die "$name.env : pas de clé Anthropic en mixte." ;;
+      *)
+        grep -qE '^DEV_EMAILS=.+' "$file" || die "$name.env : DEV_EMAILS ne doit pas être vide en oauth."
+        grep -qE '^(ANTHROPIC_API_KEY|OPENROUTER_API_KEY)=' "$file" \
+          && die "$name.env : pas de clé OpenRouter ni Anthropic en oauth." ;;
+    esac
     grep -q '^LITESTREAM_' "$file" && die "$name.env : une clé R2 n’a rien à faire ici."
     grep -qE '^OPENROUTER_KEYS_FERNET=.+' "$file" || die "$name.env : OPENROUTER_KEYS_FERNET manque."
   done

@@ -22,6 +22,25 @@ REFUSED = "the oauth engine only serves DEV_EMAILS"
 logger = logging.getLogger(__name__)
 
 
+def engine_for(user):
+    """The engine a call for `user` (an account, llm.SHARED or anything else) goes through: settings.CLAUDE_ENGINE, but
+    `mixte` is resolved per call. Under mixte the Max token (oauth) serves an account of DEV_EMAILS only, and
+    everything else (another person, a shared call, no one, an empty DEV_EMAILS) goes through the api engine."""
+    engine = settings.CLAUDE_ENGINE
+    if engine != "mixte":
+        return engine
+    email = getattr(user, "email", None) if user is not SHARED and user is not None else None
+    if isinstance(email, str) and email and email.lower() in settings.DEV_EMAILS:
+        return "oauth"
+    return "api"
+
+
+def needs_openrouter_key(user):
+    """True when a call for the account `user` goes out on their own OpenRouter key (the api engine, or mixte for an
+    account outside DEV_EMAILS)."""
+    return engine_for(user) == "api"
+
+
 def complete_json(task, system, user_content, schema_, user, *, model=SONNET, timeouts=INTERACTIVE,
                   max_tokens=DEFAULT_MAX_TOKENS, effort=None):
     """Send `user_content` (data) under the `system` instruction and return a dict matching `schema_`.
@@ -38,7 +57,7 @@ def complete_json(task, system, user_content, schema_, user, *, model=SONNET, ti
 def complete_json_with_usage(task, system, user_content, schema_, user, *, model=SONNET, timeouts=INTERACTIVE,
                              max_tokens=DEFAULT_MAX_TOKENS, effort=None):
     """Same as complete_json, returns (output, llm.Usage). An EngineError carries the usage of the failed call."""
-    engine = settings.CLAUDE_ENGINE
+    engine = engine_for(user)
     # 1. The Max token guard comes before anything else (E2): no other check may run for a refused call.
     if engine == "oauth":
         if user is SHARED:

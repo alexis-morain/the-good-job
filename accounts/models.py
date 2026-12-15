@@ -33,11 +33,14 @@ class UserManager(BaseUserManager):
 
     def mailable(self):
         """Users who get the daily email: reachable and, under the api engine, with an OpenRouter key that works (none,
-        or an episode of refusal in progress, leaves the account out). The one gate of the sending and of every
-        scoring that costs a call."""
+        or an episode of refusal in progress, leaves the account out). Under mixte the accounts of DEV_EMAILS (served by
+        the Max token) need no key, the others do. The one gate of the sending and of every scoring that costs a call."""
         users = self.reachable()
+        working_key = models.Q(openrouter_key__isnull=False, openrouter_key__refused_since__isnull=True)
         if settings.CLAUDE_ENGINE == "api":
-            users = users.filter(openrouter_key__isnull=False, openrouter_key__refused_since__isnull=True)
+            users = users.filter(working_key)
+        elif settings.CLAUDE_ENGINE == "mixte":
+            users = users.filter(working_key | models.Q(email__in=[email.lower() for email in settings.DEV_EMAILS]))
         return users
 
 

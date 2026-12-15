@@ -138,7 +138,8 @@ globals().update(security_settings(SITE_URL, TRUST_CF_CONNECTING_IP, CSRF_TRUSTE
 # (<team>.cloudflareaccess.com) and the application's audience tag. Either one empty closes /admin.
 ADMIN_ACCESS_TEAM_DOMAIN = env_hostname("ADMIN_ACCESS_TEAM_DOMAIN")
 ADMIN_ACCESS_AUD = env("ADMIN_ACCESS_AUD", "").strip()
-# "oauth" runs Claude on a developer's Max token: then no mail may go to anyone outside DEV_EMAILS.
+# "oauth" runs Claude on a developer's Max token: then no mail may go to anyone outside DEV_EMAILS. "mixte" uses the
+# Max token for the accounts of DEV_EMAILS only and OpenRouter for everything else (llm.engine_for).
 CLAUDE_ENGINE = env("CLAUDE_ENGINE", "").strip().lower()
 DEV_EMAILS = [email.lower() for email in env_list("DEV_EMAILS")]
 # Fernet keys that seal the OpenRouter key of each person (accounts/openrouter.py): the first seals, all open.

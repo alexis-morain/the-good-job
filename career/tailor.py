@@ -12,8 +12,6 @@ achievement (career/grounding.py) and falls back to the person's words when one 
 import json
 import logging
 
-from django.conf import settings
-
 import llm
 from career import grounding, profile
 from career.models import CareerProfile
@@ -110,7 +108,7 @@ def parcours_of(user):
 
 
 def check_key(user):
-    if settings.CLAUDE_ENGINE == "api" and not _has_working_key(user):
+    if llm.needs_openrouter_key(user) and not _has_working_key(user):
         raise Failed("key")
 
 
