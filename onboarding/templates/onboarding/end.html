@@ -6,7 +6,11 @@
   <h1 class="question__title">{% if first_sort.state == "ready" %}Vos premières offres sont prêtes{% else %}Votre premier tri arrive{% endif %}</h1>
   {% if first_sort.state == "ready" %}
   <div class="end__sort">
+    {% if first_sort.further %}
+    <p>{% if first_sort.close %}J’ai noté {{ first_sort.close }} offre{{ first_sort.close|pluralize }} assez proche{{ first_sort.close|pluralize }} de votre recherche, et {{ first_sort.further }} un peu plus loin, marquée{{ first_sort.further|pluralize }} « peut-être »{% else %}Rien d’assez proche de votre recherche pour l’instant, mais j’ai noté {{ first_sort.further }} offre{{ first_sort.further|pluralize }} un peu plus loin, marquée{{ first_sort.further|pluralize }} « peut-être »{% endif %} : vos avis m’aident à mieux viser.</p>
+    {% else %}
     <p>J’ai noté {{ first_sort.count }} offre{{ first_sort.count|pluralize }} assez proche{{ first_sort.count|pluralize }} de votre recherche.</p>
+    {% endif %}
     <a class="button" href="{% url 'matching:sort' %}">{% if first_sort.count == 1 %}Trier ma première offre{% else %}Trier mes {{ first_sort.count }} premières offres{% endif %}</a>
   </div>
   {% elif first_sort.state == "running" %}

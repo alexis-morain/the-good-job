@@ -99,6 +99,11 @@ REPLACED = {"contrats": "conditions", "temps": "conditions", "remuneration": "co
             "mots-cles": "recherche"}
 
 
+# The first screen that calls Claude on the person's own key (the CV, then the summary): a person without a key is
+# asked to connect OpenRouter there, after the criteria screens (plan 2026-12-15, point 1).
+KEY_FROM = "cv"
+
+
 def get_step(slug):
     return STEPS[_INDEX[slug]] if slug in _INDEX else None
 
@@ -247,6 +252,31 @@ def block_steps(block, profile):
     The CV screen keeps its own page."""
     return [step for step in STEPS
             if step.block == block and issubclass(step.form_class, forms.StepForm) and _applies(step, profile)]
+
+
+def needs_key(step):
+    """Whether `step` calls Claude on the person's key: the CV screen and everything after it."""
+    return _INDEX[step.slug] >= _INDEX[KEY_FROM]
+
+
+def criteria_done(profile):
+    """Whether every screen before the key is validated: the person has to connect OpenRouter before the next one."""
+    step = next_step(profile)
+    return step is None or needs_key(step)
+
+
+def open_without_key(view_name, kwargs, profile):
+    """Whether a person without an OpenRouter key may open this onboarding view: the screens before the CV, the two
+    helpers they call (the counter and the poste suggestions, both local), and the start page while it shows one of
+    them. `profile` is None for an account without one yet."""
+    if view_name in ("onboarding:counter", "onboarding:job_suggestions"):
+        return True
+    if view_name == "onboarding:step":
+        slug = kwargs.get("slug", "")
+        return slug in REPLACED or (get_step(slug) is not None and not needs_key(get_step(slug)))
+    if view_name == "onboarding:start":
+        return profile is None or not criteria_done(profile)
+    return False
 
 
 def is_finished(profile):

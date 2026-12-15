@@ -17,7 +17,7 @@ from django.db import connections, transaction
 from django.utils import timezone
 
 import llm
-from accounts.models import Profile, SummaryStatus
+from accounts.models import OpenRouterKey, Profile, SummaryStatus
 from jobs import summaries
 from jobs.filters import passing_offers
 from matching import scoring
@@ -69,6 +69,10 @@ def request_run(user, *, after_change=False):
         now = timezone.now()
         profile = Profile.objects.filter(user=user).first()
         if profile is None or not _ready(profile):
+            return NOT_READY
+        # Each person pays with their own key: without a working one nothing is asked, erased or called.
+        if llm.needs_openrouter_key(user) and not OpenRouterKey.objects.filter(
+                user_id=user.pk, refused_since__isnull=True).exists():
             return NOT_READY
         try:
             profile_criteria(profile)

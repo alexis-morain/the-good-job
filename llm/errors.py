@@ -29,6 +29,11 @@ class EngineError(LLMError):
         self.usage = usage
 
 
+class EngineOutputError(EngineError):
+    """The engine answered, but the answer is unusable: not JSON, empty, cut off, refused or out of the schema. Unlike
+    a timeout or an HTTP error, it says something about what was sent, so trying again later may not help."""
+
+
 class EngineKeyError(LLMError):
     """OpenRouter refused the person's own key: calls for that person stop for now (the night tries again the next
     one). The effects on the key (accounts/openrouter.py) are done by llm.api before this is raised."""

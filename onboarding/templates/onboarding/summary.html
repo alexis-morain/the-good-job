@@ -21,11 +21,20 @@
       {% if stale %}
       {% include "onboarding/_summary_stale.html" %}
       {% endif %}
+      {% if correction_form.questions %}
+      {# The questions first, short and open: « Ça me va » never waits for them. #}
+      <form class="summary__questions" method="post" action="{% url 'onboarding:summary_correct' %}" novalidate>
+        {% csrf_token %}
+        <h3 class="summary__questions-title">{% if correction_form.questions|length == 1 %}Une question pour mieux vous comprendre{% else %}Deux questions pour mieux vous comprendre{% endif %}</h3>
+        {% for field in correction_form.visible_fields %}{% if field.name != "correction" %}
+        {{ field.as_field_group }}{% endif %}{% endfor %}
+        <p class="muted small">Facultatif. Vous pouvez valider sans répondre : je vous la rappellerai dans « Ma recherche ».</p>
+        <button class="button button--secondary" type="submit">Répondre</button>
+      </form>
+      {% endif %}
       {% include "onboarding/_summary_text.html" %}
       <form class="summary__correct" method="post" action="{% url 'onboarding:summary_correct' %}" novalidate>
         {% csrf_token %}
-        {% for field in correction_form.visible_fields %}{% if field.name != "correction" %}
-        {{ field.as_field_group }}{% endif %}{% endfor %}
         <p class="muted small summary__evolves">Cette synthèse évoluera avec vos tris.</p>
         {{ correction_form.correction.as_field_group }}
         <button class="button button--secondary" type="submit">Corriger</button>

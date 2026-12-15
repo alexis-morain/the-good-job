@@ -13,11 +13,16 @@ from django.db.models import OuterRef, Q, Subquery
 from django.utils import timezone
 
 from matching import on_demand, scoring
-from matching.models import Application, Feedback, Score
+from matching.models import Application, Delivery, Feedback, Score
 
 SHOW_MIN = scoring.MAYBE_MIN
 WINDOW = on_demand.WINDOW
 DECK_SIZE = 30
+# The first sort (no mail sent yet) is completed up to FIRST_SORT_SIZE cards with the scores just under SHOW_MIN, from
+# FIRST_SORT_FLOOR: a first sort of three cards is too thin to show what the tool does. Later sorts and the mail keep
+# SHOW_MIN.
+FIRST_SORT_SIZE = 10
+FIRST_SORT_FLOOR = 3
 # Verdicts and cancellations per person in CAP_WINDOW: counted as the rows written in it (a row is cancelled at most
 # once, so cancellations cannot outnumber them).
 DAILY_CAP = 500
@@ -29,23 +34,43 @@ class CapReached(Exception):
     """The person already gave DAILY_CAP verdicts in CAP_WINDOW."""
 
 
-def pending(user, now):
-    """The person's scores to show, best first: from SHOW_MIN, a live offer of the last WINDOW, no verdict standing
+def pending(user, now, floor=SHOW_MIN):
+    """The person's scores to show, best first: from `floor`, a live offer of the last WINDOW, no verdict standing
     (a cancelled one puts the offer back)."""
     return (Score.objects.filter(Q(offer__expires_at__isnull=True) | Q(offer__expires_at__gt=now), user=user,
-                                 score__gte=SHOW_MIN, offer__collected_at__gte=now - WINDOW)
+                                 score__gte=floor, offer__collected_at__gte=now - WINDOW)
             .exclude(offer_id__in=Feedback.objects.filter(user=user, cancelled=False).values("offer_id"))
             .order_by("-score", "-offer__collected_at", "-pk"))
 
 
+def is_first_sort(user):
+    """True until the first morning mail has gone out to the person."""
+    return not Delivery.objects.filter(user=user).exists()
+
+
 def deck(user, now):
-    """At most DECK_SIZE scores of `user`, with their offer and its source, in one query."""
-    return list(pending(user, now).select_related("offer__source")[:DECK_SIZE])
+    """At most DECK_SIZE scores of `user`, with their offer and its source: a first sort is completed with the
+    scores under SHOW_MIN (`score.score < SHOW_MIN` tells them apart)."""
+    if not is_first_sort(user):
+        return list(pending(user, now).select_related("offer__source")[:DECK_SIZE])
+    scores = list(pending(user, now, FIRST_SORT_FLOOR).select_related("offer__source")[:DECK_SIZE])
+    close = sum(score.score >= SHOW_MIN for score in scores)
+    return scores[:max(close, FIRST_SORT_SIZE)]
+
+
+def deck_counts(user, now):
+    """(close, further): how many offers wait for `user` at or above SHOW_MIN, and how many of the first sort's
+    completion under it, whatever DECK_SIZE."""
+    close = pending(user, now).count()
+    if close >= FIRST_SORT_SIZE or not is_first_sort(user):
+        return close, 0
+    further = pending(user, now, FIRST_SORT_FLOOR).filter(score__lt=SHOW_MIN).count()
+    return close, min(further, FIRST_SORT_SIZE - close)
 
 
 def deck_count(user, now):
     """How many offers wait for `user`, whatever DECK_SIZE."""
-    return pending(user, now).count()
+    return sum(deck_counts(user, now))
 
 
 def _check_cap(user):

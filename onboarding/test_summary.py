@@ -461,6 +461,35 @@ class SummaryScreenTests(SummaryTestCase):
         self.assertIn('<button class="button" type="submit">Ça me va</button>', html)
         self.assertIn('action="/synthese/valider/"', html)
 
+    def test_the_question_comes_first_in_its_own_short_form_and_never_blocks_validation(self):
+        green = self.card(self.page(), "green")
+        question = green.index('name="answer_0"')
+        self.assertLess(question, green.index('class="source__sentence"'))
+        self.assertLess(question, green.index('name="correction"'))
+        self.assertIn("Une question pour mieux vous comprendre", green)
+        self.assertIn("Facultatif. Vous pouvez valider sans répondre", green)
+        self.assertNotIn("required", re.search(r'<input type="text" name="answer_0"[^>]*>', green)[0])
+        self.assertRedirects(self.client.post(VALIDATE), END, fetch_redirect_response=False)
+        self.assertEqual(self.profile.summary_questions[0]["answer"], "")  # kept, to be reminded of
+        self.assertEqual(summary.open_question(self.profile), GOOD["questions"][0]["text"])
+
+    def test_answering_alone_rewrites_the_summary_with_the_reply(self):
+        response = self.client.post(CORRECT, {"answer_0": "Oui, au cœur."})
+        self.assertRedirects(response, SUMMARY, fetch_redirect_response=False)
+        self.assertIn("<reply>\nOui, au cœur.\n</reply>", fake.calls[-1].user_content)
+        self.assertNotIn("<correction>", fake.calls[-1].user_content)
+
+    def test_a_correction_alone_keeps_the_reply_already_given(self):
+        self.update(summary_questions=[{**GOOD["questions"][0], "answer": "Oui, au cœur."}])
+        self.client.post(CORRECT, {"correction": "Et Lyon seulement."})
+        self.assertIn("<reply>\nOui, au cœur.\n</reply>", fake.calls[-1].user_content)
+
+    def test_an_empty_answer_is_refused_without_a_call(self):
+        calls = len(fake.calls)
+        response = self.client.post(CORRECT, {"answer_0": " "})
+        self.assertContains(response, "Écrivez votre correction en une phrase, ou répondez à une question.")
+        self.assertEqual(len(fake.calls), calls)
+
     def test_claude_and_the_person_cannot_inject_markup(self):
         self.update(summary_sentences=[sentence("<script>alert(1)</script>", "seek_text"),
                                        sentence("Deux.", "jobs")],

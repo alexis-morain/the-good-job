@@ -18,6 +18,19 @@
   </form>
   {% else %}
   <h1 class="question__title">Connectez OpenRouter</h1>
+  {% if reach %}
+  <div class="notice openrouter__reach">
+    <p class="openrouter__reach-title">Vos critères sont prêts.</p>
+    <p>{{ reach }}</p>
+    <p class="muted small">Il reste à connecter OpenRouter : c’est par lui que vous réglez la lecture de votre CV, de la
+      synthèse et de chaque offre, quelques centimes à chaque fois.</p>
+    <form method="post" action="{% url 'accounts:openrouter_start' %}">
+      {% csrf_token %}
+      <button class="button" type="submit">Connecter OpenRouter</button>
+    </form>
+    <p class="muted small"><a href="{% url 'accounts:openrouter_tutorial' %}">Un compte OpenRouter à créer ? Le tuto pas à pas</a></p>
+  </div>
+  {% endif %}
   <p class="lede">Pour noter vos offres, The Good Job a besoin de votre compte OpenRouter. Cinq points avant de cliquer.</p>
   <ol class="education">
     <li class="education__point">

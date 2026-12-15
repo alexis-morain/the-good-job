@@ -18,6 +18,9 @@ WELCOME_SENT = "welcome_sent"
 REMINDER_SENT = "reminder_sent"
 # The one-off mail « connectez OpenRouter » sent by `manage.py inviter_openrouter`, once per account.
 OPENROUTER_INVITED = "openrouter_invited"
+# « Ma recherche » offered to remove a filter the verdicts keep refusing (matching/suggestions.py); details: category.
+SUGGESTION_ACCEPTED = "suggestion_accepted"
+SUGGESTION_DISMISSED = "suggestion_dismissed"
 
 
 def step(slug):

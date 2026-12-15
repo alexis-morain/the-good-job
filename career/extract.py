@@ -58,6 +58,7 @@ def scrub(lists):
     }
 
 
+@cv.reported
 def analyse(user, data):
     """The lists read from the file's bytes, checked and tidied, or CVError (codes of onboarding.cv.MESSAGES)."""
     if len(data) > cv_extract.MAX_INPUT:
@@ -70,7 +71,7 @@ def analyse(user, data):
         result = llm.complete_json(TASK, SYSTEM, cv.prompt_content(text), SCHEMA, user, max_tokens=MAX_TOKENS)
     except llm.LLMError as exc:
         logger.warning("Career profile of user %s not read: %s", user.pk, type(exc).__name__)
-        raise cv.CVError("key" if isinstance(exc, llm.EngineKeyError) else "engine") from None
+        raise cv.engine_failure(exc) from None
     full = profile.tidy({"identity": dict.fromkeys(profile.IDENTITY_FIELDS, ""), **scrub(result)})
     if profile.is_empty(full):
         raise cv.CVError("empty")

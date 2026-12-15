@@ -1,4 +1,4 @@
-{% autoescape off %}Il vous reste {{ minutes }} minute{{ minutes|pluralize }} pour finir votre questionnaire The Good Job. Vous reprenez à l’écran où vous en étiez.{% if needs_openrouter %} Une étape de plus au début : connecter votre compte OpenRouter, qui note vos offres.{% endif %}
+{% autoescape off %}Il vous reste {{ minutes }} minute{{ minutes|pluralize }} pour finir votre questionnaire The Good Job. Vous reprenez à l’écran où vous en étiez.{% if at_connect %} Vous en étiez à la connexion de votre compte OpenRouter, qui note vos offres : c’est l’étape suivante.{% elif needs_openrouter %} Une étape de plus, après vos critères : connecter votre compte OpenRouter, qui note vos offres.{% endif %}
 
 Votre code :
 

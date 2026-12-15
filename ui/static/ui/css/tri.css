@@ -875,6 +875,14 @@ main { flex: 1; }
   background: var(--wash);
 }
 .summary__stale p { font-weight: 600; }
+.summary__questions {
+  margin-bottom: var(--space-5);
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--line);
+}
+.summary__questions-title { margin: 0 0 var(--space-3); font-size: var(--size-m); font-weight: 600; }
+.summary__questions .field { margin-bottom: var(--space-3); }
+.summary__questions .small { margin-bottom: var(--space-3); }
 .summary__correct {
   margin-top: var(--space-5);
   padding-top: var(--space-4);
@@ -970,8 +978,17 @@ main { flex: 1; }
 /* « Ma recherche »: the file kept open, denser than the summary screen. */
 .my-search__saved { display: flex; gap: var(--space-2); align-items: center; margin-bottom: var(--space-5); }
 .my-search__saved .icon { color: var(--action); }
-.my-search__poste { display: flex; gap: var(--space-2); align-items: flex-start; margin-bottom: var(--space-5); }
-.my-search__poste .icon { flex: none; margin-top: 0.2em; }
+.my-search__proposal { margin-bottom: var(--space-5); }
+.my-search__proposal-title { margin: 0 0 var(--space-2); font-size: var(--size-m); font-weight: 600; }
+.my-search__proposal p { margin: 0 0 var(--space-3); }
+.my-search__proposal-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.openrouter__reach { margin: var(--space-4) 0 var(--space-5); }
+.openrouter__reach p { margin: 0; }
+.openrouter__reach p + p { margin-top: var(--space-2); }
+.openrouter__reach form { margin-top: var(--space-3); }
+.openrouter__reach-title { font-weight: 600; }
+.my-search__poste, .my-search__question { display: flex; gap: var(--space-2); align-items: flex-start; margin-bottom: var(--space-5); }
+.my-search__poste .icon, .my-search__question .icon { flex: none; margin-top: 0.2em; }
 .my-search__title { margin-bottom: var(--space-2); }
 .my-search .question__why { margin-bottom: var(--space-5); }
 .my-search__cards { gap: var(--space-6) var(--space-4); }

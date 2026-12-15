@@ -25,7 +25,7 @@ ATTRIBUTION = "Données Source fictive, licence ouverte"
 EMPTY = "Tout est trié. Les prochaines offres arrivent avec le mail de demain matin."
 VERDICTS_COUNT = "Vos avis comptent dès la nuit prochaine : les offres de demain en tiennent compte."
 YES, NO, MAYBE = Feedback.Verdict.YES, Feedback.Verdict.NO, Feedback.Verdict.MAYBE
-CARD_KEYS = {"id", "title", "employer", "location", "contract", "date", "score", "reason", "summary", "exploration",
+CARD_KEYS = {"id", "title", "employer", "location", "contract", "date", "score", "reason", "summary", "exploration", "far",
              "source", "attribution", "url", "mission"}
 
 

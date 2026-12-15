@@ -1,6 +1,6 @@
 {% include "mail/_layout_top.html" with title="Il vous reste quelques minutes sur The Good Job" %}
 <p style="margin:0 0 20px;">Il vous reste {{ minutes }} minute{{ minutes|pluralize }} pour finir votre questionnaire
-The Good Job. Vous reprenez à l’écran où vous en étiez.{% if needs_openrouter %} Une étape de plus au début : connecter votre compte OpenRouter, qui note vos offres.{% endif %}</p>
+The Good Job. Vous reprenez à l’écran où vous en étiez.{% if at_connect %} Vous en étiez à la connexion de votre compte OpenRouter, qui note vos offres : c’est l’étape suivante.{% elif needs_openrouter %} Une étape de plus, après vos critères : connecter votre compte OpenRouter, qui note vos offres.{% endif %}</p>
 <p style="margin:0 0 8px;">Votre code :</p>
 <p style="margin:0 0 24px;padding:16px 20px;background-color:#f7f7f5;border:1px solid #e9e9e7;border-radius:10px;
   font-variant-numeric:tabular-nums;font-size:32px;line-height:1.2;font-weight:600;letter-spacing:6px;color:#37352f;">{{ code }}</p>

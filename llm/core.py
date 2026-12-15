@@ -14,7 +14,7 @@ from llm.engine import (
     DEFAULT_MAX_TOKENS, INTERACTIVE, MAX_CONTENT_CHARS, MAX_TOKENS_LIMIT, SHARED, SONNET, TASK_PATTERN, TASK_RULE,
     Usage, check_effort, check_model, content_blocks, is_timeouts, joined,
 )
-from llm.errors import EngineError, EngineRefused, EngineUnavailable
+from llm.errors import EngineError, EngineOutputError, EngineRefused, EngineUnavailable
 
 ENGINES = {"fake": "llm.fake", "oauth": "llm.oauth", "api": "llm.api"}
 REFUSED = "the oauth engine only serves DEV_EMAILS"
@@ -105,7 +105,7 @@ def complete_json_with_usage(task, system, user_content, schema_, user, *, model
         # The message names a path in the schema, never a value.
         logger.warning("llm %s %s model=%s timeouts=%s: output out of schema (%s)", engine, task, model,
                        timeouts.name, exc)
-        raise EngineError("output does not match the schema", usage=usage) from None
+        raise EngineOutputError("output does not match the schema", usage=usage) from None
     return output, usage
 
 

@@ -247,7 +247,7 @@ class UploadTests(CVTestCase):
     def test_a_line_far_over_the_wide_bound_still_fails_the_analysis(self):
         fake.set_response(cv.TASK, {**GOOD, "skills": ["mot " * 200]})
         with self.assertLogs("onboarding.cv", "WARNING"):
-            self.assertRefused(self.upload(make_pdf()), "engine")
+            self.assertRefused(self.upload(make_pdf()), "unreadable")
 
     def test_cutting_goes_to_a_space_and_leaves_no_dangling_mark(self):
         self.assertEqual(cv._cut("a" * 120 + " suite"), "a" * 120)
@@ -375,14 +375,63 @@ class RefusalTests(CVTestCase):
             response = self.client.post(CV_URL, {"action": "upload", "cv": files[0], "other": files[1]})
         self.assertEqual(response.status_code, 400)
 
-    def test_engine_error_and_output_out_of_schema(self):
+    def test_a_passing_engine_failure_says_to_try_again_later(self):
+        fake.set_response(cv.TASK, llm.EngineError("boom"))
+        with extractor_returns(), self.assertLogs(level="WARNING"):
+            self.assertRefused(self.upload(make_pdf()), "engine")
+        self.assertEqual(self.profile.cv_profile, {})
+        self.assertIn("Réessayez plus tard", cv.MESSAGES["engine"])
+
+    def test_an_answer_out_of_schema_is_about_the_file_not_a_passing_failure(self):
         too_many = {**GOOD, "positions": GOOD["positions"] * 7}
-        for response in (llm.EngineError("boom"), too_many, {**GOOD, "skills": ["x" * (cv.SCHEMA_TEXT_MAX + 1)]}, {**GOOD, "name": "Nora"}):
+        for response in (too_many, {**GOOD, "skills": ["x" * (cv.SCHEMA_TEXT_MAX + 1)]}, {**GOOD, "name": "Nora"},
+                         llm.EngineOutputError("empty")):
             fake.set_response(cv.TASK, response)
             OnboardingEvent.objects.filter(name=events.CV_PARSED).delete()
             with self.subTest(response=str(response)[:40]), extractor_returns(), self.assertLogs(level="WARNING"):
-                self.assertRefused(self.upload(make_pdf()), "engine")
+                self.assertRefused(self.upload(make_pdf()), "unreadable")
         self.assertEqual(self.profile.cv_profile, {})
+
+    def test_the_file_message_points_to_a_pdf_export_and_to_skipping(self):
+        self.assertEqual(cv.MESSAGES["unreadable"],
+                         "Je n’arrive pas à lire ce CV. Essayez un export PDF depuis votre traitement de texte, ou "
+                         "passez cette étape : vos offres seront notées quand même.")
+        self.assertNotIn("plus tard", cv.MESSAGES["unreadable"])
+
+    def test_engine_and_file_failures_alert_the_operator_with_the_account_id_only(self):
+        for response, kind in ((llm.EngineError("boom"), "engine"), (llm.EngineOutputError("bad"), "unreadable")):
+            fake.set_response(cv.TASK, response)
+            OnboardingEvent.objects.filter(name=events.CV_PARSED).delete()
+            with self.subTest(kind=kind), extractor_returns(), self.assertLogs(level="WARNING"), \
+                    mock.patch("supervision.alerts.send_cv_failed") as alert:
+                self.upload(make_pdf(), name="Nora-Testard-CV.pdf")
+            alert.assert_called_once_with(self.user.pk, kind, f"{type(response).__name__}: {response}")
+
+    def test_an_extractor_failure_alerts_too(self):
+        with mock.patch("onboarding.cv.subprocess.run", return_value=completed(cv_extract.UNREADABLE)), \
+                self.assertLogs("onboarding.cv", "WARNING"), mock.patch("supervision.alerts.send_cv_failed") as alert:
+            self.upload(make_pdf())
+        alert.assert_called_once_with(self.user.pk, "unreadable", "")
+
+    def test_what_the_person_can_fix_or_the_key_and_the_limits_do_not_alert(self):
+        with mock.patch("supervision.alerts.send_cv_failed") as alert:
+            fake.set_response(cv.TASK, llm.EngineCreditExhausted("x"))
+            with extractor_returns(), self.assertLogs(level="WARNING"):
+                self.upload(make_pdf())
+            fake.set_response(cv.TASK, {"positions": [], "skills": [], "education": []})
+            with extractor_returns():
+                self.upload(make_pdf())  # nothing found
+            self.upload(b"MZ")  # not a CV type
+            for _ in range(3):
+                OnboardingEvent.objects.create(user=self.user, name=events.CV_PARSED)
+            with extractor_returns():
+                self.upload(make_pdf())  # daily limit
+        alert.assert_not_called()
+
+    def test_a_good_analysis_alerts_no_one(self):
+        with mock.patch("supervision.alerts.send_cv_failed") as alert:
+            self.upload(make_pdf())
+        alert.assert_not_called()
 
     def test_a_refused_key_has_its_own_message_that_points_to_the_connection(self):
         for error in (llm.EngineKeyRejected("x"), llm.EngineCreditExhausted("x"), llm.EngineKeyLimitReached("x")):

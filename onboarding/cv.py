@@ -19,6 +19,7 @@ import os
 import subprocess
 import sys
 from datetime import timedelta
+from functools import wraps
 
 from django.conf import settings
 from django.db import transaction
@@ -29,6 +30,7 @@ from accounts import events
 from accounts.models import OnboardingEvent
 from llm import schema
 from onboarding import cv_extract, redact
+from supervision import alerts
 
 TASK = "cv_extract"
 TEXT_MAX = 120
@@ -88,7 +90,10 @@ MESSAGES = {
     "protected": "Ce PDF est protégé par un mot de passe. Enregistrez-en une copie sans protection.",
     "too_large": "Le fichier dépasse 5 Mo. Essayez l’export PDF de votre traitement de texte, il est plus léger.",
     "type": "Seuls les fichiers PDF et Word (.docx) sont acceptés.",
-    "unreadable": "Je n’arrive pas à lire ce fichier. Essayez un export PDF, ou passez cette étape.",
+    # About this file: its text cannot be read, or what Claude answered for it cannot be used. Trying the same file
+    # again changes nothing, unlike "engine" (a passing failure of the engine or the network).
+    "unreadable": "Je n’arrive pas à lire ce CV. Essayez un export PDF depuis votre traitement de texte, ou passez "
+                  "cette étape : vos offres seront notées quand même.",
     "empty": "Je n’ai trouvé ni poste, ni compétence, ni formation dans ce fichier. Est-ce bien un CV ?",
     "engine": "Je n’arrive pas à analyser votre CV pour le moment. Réessayez plus tard, ou passez cette étape.",
     "key": "OpenRouter refuse votre clé : crédit épuisé, limite atteinte ou clé révoquée. Voyez « Mes données », "
@@ -116,10 +121,39 @@ def message(code, has_list):
 class CVError(Exception):
     """A refusal shown to the person: `code` is a key of MESSAGES. The message never carries content."""
 
-    def __init__(self, code):
+    def __init__(self, code, cause=""):
         super().__init__(code)
         self.code = code
+        # The class and the fixed message of an engine error, for the operator: never any content.
+        self.cause = cause
 
+
+# The failures the operator hears about: ours or the engine's. A key refusal, a limit, a scan, a password, a wrong type,
+# a size or an empty CV are the person's to fix.
+ALERTED = {"engine", "unreadable"}
+
+
+def reported(analyse):
+    """`analyse(user, data)` that tells the operator of a CVError worth knowing (ALERTED): the account id and the cause,
+    never the file, its name or its text."""
+    @wraps(analyse)
+    def wrapper(user, data):
+        try:
+            return analyse(user, data)
+        except CVError as error:
+            if error.code in ALERTED:
+                alerts.send_cv_failed(user.pk, error.code, error.cause)
+            raise
+    return wrapper
+
+
+def engine_failure(exc):
+    """The CVError for an LLMError raised while reading a CV: the key, the file (an answer that cannot be used) or the
+    engine (a passing failure)."""
+    cause = f"{type(exc).__name__}: {exc}"
+    if isinstance(exc, llm.EngineKeyError):
+        return CVError("key")
+    return CVError("unreadable" if isinstance(exc, llm.EngineOutputError) else "engine", cause)
 
 def _cut(text):
     """`text` stripped and cut to TEXT_MAX characters, at a space when there is one, without a dangling mark."""
@@ -220,6 +254,7 @@ def reserve(user):
         OnboardingEvent.objects.create(user=user, name=events.CV_PARSED)
 
 
+@reported
 def analyse(user, data):
     """The profile extracted from the file's bytes, ready to store, or CVError."""
     if len(data) > cv_extract.MAX_INPUT:
@@ -232,7 +267,7 @@ def analyse(user, data):
         result = llm.complete_json(TASK, SYSTEM, prompt_content(text), ANALYSIS_SCHEMA, user)
     except llm.LLMError as exc:
         logger.warning("CV not analysed: %s", type(exc).__name__)
-        raise CVError("key" if isinstance(exc, llm.EngineKeyError) else "engine") from None
+        raise engine_failure(exc) from None
     result = tidy(result)
     if not result:
         raise CVError("empty")  # the attempt was counted all the same

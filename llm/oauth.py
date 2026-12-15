@@ -14,7 +14,7 @@ import tempfile
 from django.conf import settings
 
 from llm.engine import Usage, check_effort, check_model, joined, log_context
-from llm.errors import EngineError, EngineUnavailable
+from llm.errors import EngineError, EngineOutputError, EngineUnavailable
 
 ENV_ALLOWLIST = ("PATH", "HOME", "LANG")
 
@@ -98,15 +98,15 @@ def parse_output(where, model, stdout):
     result = envelope.get("result")
     if not isinstance(result, str):
         logger.warning("llm oauth %s: no structured_output nor result", where)
-        raise EngineError("claude output has no result", usage=usage)
+        raise EngineOutputError("claude output has no result", usage=usage)
     try:
         parsed = json.loads(strip_fences(result))
     except ValueError:
         logger.warning("llm oauth %s: result is not JSON", where)
-        raise EngineError("claude result is not JSON", usage=usage) from None
+        raise EngineOutputError("claude result is not JSON", usage=usage) from None
     if not isinstance(parsed, dict):
         logger.warning("llm oauth %s: result is not an object", where)
-        raise EngineError("claude result is not an object", usage=usage)
+        raise EngineOutputError("claude result is not an object", usage=usage)
     return parsed, usage
 
 

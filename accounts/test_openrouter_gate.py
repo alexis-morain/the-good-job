@@ -19,7 +19,7 @@ from onboarding import reminder, schedule
 
 CONNECT = "/openrouter/"
 LOCMEM = "django.core.mail.backends.locmem.EmailBackend"
-GATED = ["/tri/", "/mes-offres/", "/ma-recherche/", "/demarrer/", "/questionnaire/recherche/", "/fin/", "/synthese/"]
+GATED = ["/tri/", "/mes-offres/", "/ma-recherche/", "/demarrer/", "/fin/", "/synthese/", "/questionnaire/cv/"]
 FREE = ["/mes-donnees/", "/mes-donnees/supprimer/", "/confidentialite/", "/mentions-legales/", "/openrouter/",
         "/openrouter/tuto/", "/openrouter/connecte/", "/openrouter/annulee/", "/interne/style/"]
 
@@ -106,10 +106,59 @@ class GateTests(TestCase):
         give_key(self.user)
         self.assertEqual(after_login_url(self.user), "/tri/")
 
-    def test_a_new_account_goes_to_the_connection_screen_before_the_questionnaire(self):
+    def test_a_new_account_answers_the_criteria_before_the_connection_screen(self):
         user = User.objects.create_user("new@example.fr")
         Profile.objects.create(user=user)
+        self.assertEqual(after_login_url(user), "/demarrer/")
+        self.assertEqual(after_login_url(User.objects.create_user("none@example.fr")), "/demarrer/")  # no profile yet
+
+    def test_each_criteria_screen_opens_without_a_key_in_its_turn(self):
+        previous = ""
+        for slug in ("recherche", "lieu", "conditions", "preferences", "mots"):
+            user = make_profile(f"{slug}@example.fr", onboarding_step=previous, onboarding_completed_at=None).user
+            self.client.force_login(user)
+            with self.subTest(step=slug):
+                self.assertEqual(self.client.get(f"/questionnaire/{slug}/").status_code, 200)
+            previous = slug
+
+    def test_the_two_local_helpers_of_the_criteria_screens_open_without_a_key(self):
+        self.client.force_login(make_profile("helpers@example.fr", onboarding_step="recherche", onboarding_completed_at=None).user)
+        self.assertEqual(self.client.get("/questionnaire/postes/?q=reg").status_code, 200)
+        self.assertEqual(self.client.post("/questionnaire/compteur/?step=lieu", {"distance": "30"}).status_code, 200)
+
+    def test_after_the_last_criteria_screen_the_resume_page_and_what_follows_go_to_the_connection_screen(self):
+        user = make_profile("mots@example.fr", onboarding_step="mots", onboarding_completed_at=None).user
+        self.client.force_login(user)
         self.assertEqual(after_login_url(user), CONNECT)
+        for path in GATED:
+            with self.subTest(path=path):
+                self.assertRedirects(self.client.get(path), CONNECT, fetch_redirect_response=False)
+
+    def test_the_resume_page_shows_the_criteria_screen_where_a_person_stopped(self):
+        user = make_profile("lieu@example.fr", onboarding_step="recherche", onboarding_completed_at=None).user
+        self.client.force_login(user)
+        self.assertEqual(self.client.get("/demarrer/").status_code, 200)
+        self.assertEqual(after_login_url(user), "/demarrer/")
+
+    def test_a_removed_screen_still_redirects_to_its_replacement(self):
+        user = make_profile("old@example.fr", onboarding_step="lieu", onboarding_completed_at=None).user
+        self.client.force_login(user)
+        self.assertRedirects(self.client.get("/questionnaire/contrats/"), "/questionnaire/conditions/",
+                             fetch_redirect_response=False)
+
+    def test_validating_the_last_criteria_screen_leads_to_the_connection_screen(self):
+        user = make_profile("mots2@example.fr", onboarding_step="preferences", onboarding_completed_at=None).user
+        self.client.force_login(user)
+        response = self.client.post("/questionnaire/mots/", {"seek_text": "", "refuse_text": ""})
+        self.assertRedirects(response, "/questionnaire/cv/", fetch_redirect_response=False)
+        self.assertRedirects(self.client.get("/questionnaire/cv/"), CONNECT, fetch_redirect_response=False)
+
+    def test_connecting_leads_back_to_the_questionnaire_where_it_stopped(self):
+        user = make_profile("mots3@example.fr", onboarding_step="mots", onboarding_completed_at=None).user
+        give_key(user)
+        self.assertEqual(after_login_url(user), "/demarrer/")
+        self.client.force_login(user)
+        self.assertEqual(self.client.get("/questionnaire/cv/").status_code, 200)
 
     def test_the_admin_and_the_health_check_are_not_gated(self):
         self.assertEqual(self.client.get("/healthz").status_code, 200)
@@ -190,6 +239,21 @@ class ReminderTests(TestCase):
         user = self.person()
         User.objects.filter(pk=user.pk).update(status=User.Status.UNSUBSCRIBED)
         self.assertEqual(self.due(), [])
+
+    def test_a_person_stopped_at_the_connection_screen_is_told_so(self):
+        user = self.person()
+        Profile.objects.filter(user=user).update(onboarding_step="mots")
+        self.assertTrue(reminder.remind(Profile.objects.get(user=user)))
+        body = " ".join(django_mail.outbox[0].body.split())
+        self.assertIn("Vous en étiez à la connexion de votre compte OpenRouter", body)
+        self.assertNotIn("Une étape de plus", body)
+
+    def test_a_person_still_at_the_criteria_is_told_the_step_comes_after_them(self):
+        user = self.person()
+        Profile.objects.filter(user=user).update(onboarding_step="lieu")
+        self.assertTrue(reminder.remind(Profile.objects.get(user=user)))
+        body = " ".join(django_mail.outbox[0].body.split())
+        self.assertIn("Une étape de plus, après vos critères : connecter votre compte OpenRouter", body)
 
     def test_the_mail_says_the_extra_step_only_to_those_without_a_key(self):
         keyless, connected = self.person(), self.person("paul@example.fr")

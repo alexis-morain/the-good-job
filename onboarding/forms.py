@@ -815,12 +815,15 @@ class CorrectionForm(forms.Form):
                 error_messages={"max_length": f"Faites plus court : {summary.REPLY_MAX} caractères au plus."})
 
     def answers(self):
-        """The replies, in the order of the questions. Call after is_valid()."""
-        return [self.cleaned_data[f"answer_{index}"] for index in range(len(self.questions))]
+        """The replies, in the order of the questions; a field the form did not send keeps the reply already given
+        (the correction box and the questions are two forms). Call after is_valid()."""
+        return [self.cleaned_data[f"answer_{index}"] if f"answer_{index}" in self.data else question["answer"]
+                for index, question in enumerate(self.questions)]
 
     def clean(self):
         data = super().clean()
-        if not self.errors and not data["correction"] and not any(self.answers()):
+        sent = [data.get(f"answer_{index}") for index in range(len(self.questions))]
+        if not self.errors and not data["correction"] and not any(sent):
             self.add_error("correction", "Écrivez votre correction en une phrase, ou répondez à une question."
                            if self.questions else "Écrivez votre correction en une phrase.")
         return data

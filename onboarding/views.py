@@ -17,7 +17,7 @@ from accounts.views import private_headers
 from jobs import rome_titles
 from jobs.filters import counter_text
 from jobs.models import OFFER_DAYS
-from matching import on_demand
+from matching import on_demand, suggestions
 from onboarding import criteria, cv, cv_extract, finish, flow, forms, preferences, rome, summary, uploads
 from treg import keys as treg_keys
 
@@ -30,6 +30,7 @@ FILED_SESSION_KEY = "onboarding_filed_block"
 UNDERSTOOD = {"slug": "understood", "name": "Ce que j’ai compris", "tone": "green"}
 # Session flag: « Ma recherche » says « Modifications enregistrées. » once, after an edit made from it.
 SAVED_SESSION_KEY = "my_search_saved"
+REMOVED_SESSION_KEY = "my_search_removed"  # what a proposal removed, said once on « Ma recherche »
 # Session flag: the end screen's stamp was printed; later visits show it without the animation.
 STAMP_SESSION_KEY = "end_stamp_printed"
 
@@ -544,7 +545,7 @@ def _summary_card(request, profile):
     error = request.session.pop(SUMMARY_ERROR_SESSION_KEY, None)
     return {"pending": profile.summary_status == SummaryStatus.PENDING,
             "stale": profile.summary_status == SummaryStatus.STALE, "own_text": profile.summary_text,
-            "sentences": summary.sentences_with_sources(profile),
+            "sentences": summary.sentences_with_sources(profile), "open_question": summary.open_question(profile),
             "error": summary.MESSAGES[error["code"]] if error else None}
 
 
@@ -552,13 +553,59 @@ def _summary_card(request, profile):
 @require_GET
 def my_search(request):
     saved = request.session.pop(SAVED_SESSION_KEY, False)
+    removed = request.session.pop(REMOVED_SESSION_KEY, "")
     profile = _finished_profile(request)
     if profile is None:
         return redirect(flow.resume_url(_profile(request.user)))
     finish.send_welcome(profile)  # a welcome mail that failed on the end screen is tried again here
     return render(request, "onboarding/my_search.html", {
         "section": "search", "answer_cards": _answer_cards(profile, back=flow.MY_SEARCH), "saved": saved,
+        "removed": removed, "proposals": _proposals(profile),
         "no_poste": not preferences.postes(profile.weighted_preferences), **_summary_card(request, profile)})
+
+
+def _proposals(profile):
+    """The filters the verdicts keep refusing, to offer to remove (matching/suggestions.py); none for criteria that do not read."""
+    try:
+        return suggestions.proposals(profile.user, criteria.normalize(profile.hard_criteria), timezone.now())
+    except ValueError:
+        return []
+
+
+@login_required
+@require_POST
+def suggestion_accept(request):
+    """« Retirer » on a proposal: the filter leaves the criteria, as an edit from « Ma recherche ». The proposal is worked
+    out again here: a key that is not offered any more (the criteria changed, the verdicts did) changes nothing."""
+    profile = _finished_profile(request)
+    if profile is None:
+        return redirect(flow.resume_url(_profile(request.user)))
+    key = request.POST.get("categorie", "")
+    proposal = next((found for found in _proposals(profile) if found.key == key), None)
+    if proposal is not None:
+        before = summary.part_b(profile)
+        with on_demand.watch(request.user, profile):
+            profile.hard_criteria = criteria.normalize(
+                suggestions.without(criteria.normalize(profile.hard_criteria), key))
+            flow.rewind(profile)
+            profile.save()
+            summary.note_change(profile, before)
+        OnboardingEvent.objects.create(user=request.user, name=events.SUGGESTION_ACCEPTED, details={"category": key})
+        request.session[REMOVED_SESSION_KEY] = proposal.removal
+    return redirect("onboarding:my_search")
+
+
+@login_required
+@require_POST
+def suggestion_dismiss(request):
+    """« Garder » on a proposal: it is not offered again for suggestions.DISMISSED_FOR."""
+    profile = _finished_profile(request)
+    if profile is None:
+        return redirect(flow.resume_url(_profile(request.user)))
+    key = request.POST.get("categorie", "")
+    if any(found.key == key for found in _proposals(profile)):
+        OnboardingEvent.objects.create(user=request.user, name=events.SUGGESTION_DISMISSED, details={"category": key})
+    return redirect("onboarding:my_search")
 
 
 def _block_sections(block, profile, data=None):

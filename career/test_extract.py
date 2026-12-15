@@ -88,6 +88,17 @@ class AnalyseTests(TestCase):
         run.assert_not_called()
         self.assertEqual(fake.calls, [])
 
+    def test_a_bad_answer_is_about_the_file_and_failures_alert_the_operator(self):
+        from llm.errors import EngineError, EngineOutputError
+
+        for error, code in ((EngineError("down"), "engine"), (EngineOutputError("bad"), "unreadable")):
+            fake.set_response(extract.TASK, error)
+            with self.subTest(code=code), extractor_returns(), mock.patch("supervision.alerts.send_cv_failed") as alert, \
+                    self.assertRaises(cv.CVError) as caught:
+                extract.analyse(self.user, make_pdf())
+            self.assertEqual(caught.exception.code, code)
+            alert.assert_called_once_with(self.user.pk, code, f"{type(error).__name__}: {error}")
+
     def test_engine_failure_is_a_cv_error(self):
         from llm.errors import EngineError
 

@@ -4,6 +4,7 @@ from datetime import date
 from io import StringIO
 from unittest import mock
 
+from django.conf import settings
 from django.core import mail as django_mail, signing
 from django.core.management import CommandError, call_command
 from django.test import TestCase, override_settings
@@ -11,7 +12,7 @@ from django.utils import timezone as django_timezone
 
 import mail
 from accounts import unsubscribe
-from accounts.models import User
+from accounts.models import Profile, SummaryStatus, User
 from accounts.testing import make_profile
 from jobs.testing import OfferMaker, make_source
 from matching import delivery
@@ -57,6 +58,33 @@ class EnvoiTests(OfferMaker, TestCase):
         self.assertEqual(len(django_mail.outbox), 2)
         self.assertIn("0 mails envoyés, 2 vides, 0 en échec", out)
         self.assertEqual(Delivery.objects.get(user=self.nora).offer_count, 0)
+
+    def open_question(self, user, answer=""):
+        question = {"text": "Je n’ai pas bien saisi si l’accueil du public compte.", "sources": ["seek_text"],
+                    "answer": answer}
+        Profile.objects.filter(user=user).update(
+            summary_status=SummaryStatus.READY, summary_questions=[question],
+            summary_sentences=[{"text": "J’ai compris.", "sources": ["seek_text"]}])
+
+    def test_the_first_mail_reminds_of_an_open_question_with_a_link_to_ma_recherche(self):
+        self.scored(self.nora)
+        self.open_question(self.nora)
+        self.envoi("--user", "nora@example.fr")
+        message = django_mail.outbox[0]
+        self.assertIn("Une question de votre synthèse attend votre réponse", message.body)
+        self.assertIn(f"{settings.SITE_URL}/ma-recherche/", message.body)
+        self.assertIn("Une question de votre synthèse attend votre réponse", message.alternatives[0][0])
+
+    def test_no_line_when_the_question_is_answered_and_none_after_the_first_mail(self):
+        self.open_question(self.nora, answer="Oui.")
+        self.open_question(self.paul)
+        self.envoi()
+        bodies = {m.to[0]: m.body for m in django_mail.outbox}
+        self.assertNotIn("attend votre réponse", bodies["nora@example.fr"])
+        self.assertIn("attend votre réponse", bodies["paul@example.fr"])
+        django_mail.outbox.clear()
+        self.envoi(day="2026-10-20")  # second mail: the reminder was one
+        self.assertNotIn("attend votre réponse", "".join(m.body for m in django_mail.outbox))
 
     def test_rerun_never_sends_twice(self):
         self.scored(self.nora)

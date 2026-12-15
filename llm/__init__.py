@@ -13,12 +13,13 @@ from llm.core import complete_json, complete_json_with_usage, engine_for, needs_
 from llm.engine import BATCH, HAIKU, INTERACTIVE, MAX_CONTENT_CHARS, MODELS, SHARED, SONNET, Timeouts, Usage
 from llm.errors import (
     EngineCreditExhausted, EngineError, EngineKeyError, EngineKeyLimitReached, EngineKeyRejected, EngineKeyUnreadable,
-    EngineRefused, EngineUnavailable, LLMError,
+    EngineOutputError, EngineRefused, EngineUnavailable, LLMError,
 )
 
 __all__ = [
     "complete_json", "complete_json_with_usage", "engine_for", "needs_openrouter_key", "BATCH", "HAIKU", "INTERACTIVE", "MAX_CONTENT_CHARS", "MODELS",
     "SHARED", "SONNET", "Timeouts", "Usage", "EngineCreditExhausted", "EngineError", "EngineKeyError",
-    "EngineKeyLimitReached", "EngineKeyRejected", "EngineKeyUnreadable", "EngineRefused", "EngineUnavailable",
+    "EngineKeyLimitReached", "EngineKeyRejected", "EngineKeyUnreadable", "EngineOutputError", "EngineRefused",
+    "EngineUnavailable",
     "LLMError",
 ]

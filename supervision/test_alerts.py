@@ -387,6 +387,27 @@ class KilledTests(AlertCase):
         self.assertEqual(len(self.sent()), 1)
 
 
+class CVFailedTests(AlertCase):
+    def test_mails_the_account_id_and_the_cause_never_anything_of_the_file(self):
+        self.assertTrue(alerts.send_cv_failed(42, "engine", "EngineError: Anthropic API timed out"))
+        message = self.sent()[0]
+        self.assertIn("alerte (cv du", message.subject)
+        self.assertIn("Analyse de CV en échec", message.body)
+        self.assertIn("Compte 42", message.body)
+        self.assertIn("Anthropic API timed out", message.body)
+        self.assertNotIn("@", message.body.replace("alerte@example.fr", ""))
+
+    def test_every_failure_is_mailed_up_to_the_site_cap(self):
+        for _ in range(alerts.DAILY_CAP):
+            self.assertTrue(alerts.send_cv_failed(42, "engine", "x"))
+        self.assertFalse(alerts.send_cv_failed(42, "engine", "x"))
+        self.assertEqual(len(self.sent()), alerts.DAILY_CAP)
+
+    def test_never_raises(self):
+        with mock.patch("supervision.alerts.mail.send", side_effect=RuntimeError("x")), self.assertLogs(LOGGER):
+            self.assertFalse(alerts.send_cv_failed(42, "engine", "x"))
+
+
 @override_settings(EMAIL_BACKEND=LOCMEM, CLAUDE_ENGINE="", DEV_EMAILS=[], ALERT_EMAIL="alerte@example.fr",
                    HEALTHCHECKS_PING_URL=PING_URL, SCRAPER_PROXY_URL=PROXY)
 class NightIntegrationTests(NuitBase):

@@ -20,7 +20,7 @@ from accounts import openrouter
 from llm.engine import HAIKU, SHARED, SONNET, Usage, check_effort, check_model, content_blocks, log_context
 from llm.errors import (
     EngineCreditExhausted, EngineError, EngineKeyLimitReached, EngineKeyRejected, EngineKeyUnreadable,
-    EngineUnavailable,
+    EngineOutputError, EngineUnavailable,
 )
 from llm.sdk_loggers import SDK_LOGGERS
 from supervision import alerts
@@ -154,16 +154,16 @@ def complete(task, system, user_content, schema, user, *, model, timeouts, max_t
     request_id = getattr(message, "_request_id", None)
     if message.stop_reason in ("refusal", "max_tokens"):
         logger.warning("llm api %s: stop_reason=%s request_id=%s", where, message.stop_reason, request_id)
-        raise EngineError(f"Anthropic API stop_reason {message.stop_reason}", usage=usage)
+        raise EngineOutputError(f"Anthropic API stop_reason {message.stop_reason}", usage=usage)
     text = next((block.text for block in message.content if getattr(block, "type", None) == "text"), None)
     if text is None:
         logger.warning("llm api %s: no text block request_id=%s", where, request_id)
-        raise EngineError("Anthropic API returned no text", usage=usage)
+        raise EngineOutputError("Anthropic API returned no text", usage=usage)
     try:
         return json.loads(text), usage
     except ValueError:
         logger.warning("llm api %s: output is not JSON request_id=%s", where, request_id)
-        raise EngineError("Anthropic API output is not JSON", usage=usage) from None
+        raise EngineOutputError("Anthropic API output is not JSON", usage=usage) from None
 
 
 def message_content(user_content):

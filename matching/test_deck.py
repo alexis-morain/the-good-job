@@ -7,7 +7,7 @@ from django.utils import timezone
 from accounts.testing import make_profile
 from jobs.testing import OfferMaker, make_source
 from matching import deck
-from matching.models import Feedback, Score
+from matching.models import Delivery, Feedback, Score
 
 YES, NO, MAYBE = Feedback.Verdict.YES, Feedback.Verdict.NO, Feedback.Verdict.MAYBE
 
@@ -17,6 +17,8 @@ class DeckTestCase(OfferMaker, TestCase):
         self.now = timezone.now()
         self.source = make_source()
         self.user = make_profile("nora@example.fr").user
+        # A later sort (a mail has gone out); FirstSortTests removes it.
+        Delivery.objects.create(user=self.user, date=self.now.date() - timedelta(days=1), offer_count=1)
 
     def scored(self, score=7, user=None, **fields):
         offer = self.offer(**fields)
@@ -100,17 +102,75 @@ class DeckTests(DeckTestCase):
             self.swipe(offer, MAYBE, cancelled=True)
         for _ in range(5):
             self.scored()
-        with self.assertNumQueries(1):
+        with self.assertNumQueries(2):  # the first-sort check, the deck
             cards = deck.deck(self.user, self.now)
             self.assertEqual(len(cards), 5)
             # The source is read with the offer.
             self.assertTrue(all(card.offer.source.name for card in cards))
-        with self.assertNumQueries(1):
+        with self.assertNumQueries(2):  # the count, the first-sort check
             self.assertEqual(deck.deck_count(self.user, self.now), 5)
 
     def test_first_sort_threshold_is_gone(self):
         from matching import scoring
         self.assertFalse(hasattr(scoring, "FIRST_SORT_MIN"))
+
+
+class FirstSortTests(DeckTestCase):
+    """The first sort (before any mail left) is completed up to FIRST_SORT_SIZE with the scores just under the
+    threshold, from FIRST_SORT_FLOOR, the best first; later sorts keep the threshold."""
+
+    def setUp(self):
+        super().setUp()
+        Delivery.objects.all().delete()
+
+    def test_completes_up_to_ten_with_the_best_of_the_nearly_close(self):
+        near = [self.scored(6), self.scored(8), self.scored(5)]
+        far = [self.scored(3), self.scored(4), self.scored(4, ago=timedelta(hours=1))]
+        self.scored(2)  # under the floor
+        for _ in range(5):
+            self.scored(3)
+        ids = self.deck_ids()
+        self.assertEqual(len(ids), deck.FIRST_SORT_SIZE)
+        self.assertEqual(ids[:3], [near[1].pk, near[0].pk, near[2].pk])
+        # The best of the far ones first: the two 4s, then 3s.
+        self.assertEqual(set(ids[3:5]), {far[1].pk, far[2].pk})
+        self.assertEqual(deck.deck_count(self.user, self.now), deck.FIRST_SORT_SIZE)
+        self.assertEqual(deck.deck_counts(self.user, self.now), (3, 7))
+
+    def test_shows_what_there_is_below_ten(self):
+        self.scored(7)
+        self.scored(4)
+        self.scored(3)
+        self.scored(2)
+        self.assertEqual(len(self.deck_ids()), 3)
+        self.assertEqual(deck.deck_counts(self.user, self.now), (1, 2))
+        self.assertEqual(deck.deck_count(self.user, self.now), 3)
+
+    def test_enough_close_offers_add_nothing(self):
+        for _ in range(deck.FIRST_SORT_SIZE):
+            self.scored(6)
+        self.scored(4)
+        self.assertEqual(len(self.deck_ids()), deck.FIRST_SORT_SIZE)
+        self.assertEqual(deck.deck_counts(self.user, self.now), (deck.FIRST_SORT_SIZE, 0))
+
+    def test_later_sorts_keep_the_threshold(self):
+        kept = self.scored(6)
+        self.scored(4)
+        Delivery.objects.create(user=self.user, date=self.now.date(), offer_count=1)
+        self.assertEqual(self.deck_ids(), [kept.pk])
+        self.assertEqual(deck.deck_count(self.user, self.now), 1)
+
+    def test_another_persons_mail_does_not_end_my_first_sort(self):
+        other = make_profile("lea@example.fr").user
+        Delivery.objects.create(user=other, date=self.now.date(), offer_count=1)
+        far = self.scored(4)
+        self.assertEqual(self.deck_ids(), [far.pk])
+
+    def test_judged_far_offers_leave_the_deck(self):
+        done = self.scored(4)
+        todo = self.scored(3)
+        self.swipe(done, NO)
+        self.assertEqual(self.deck_ids(), [todo.pk])
 
 
 class GiveTests(DeckTestCase):

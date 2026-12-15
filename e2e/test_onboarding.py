@@ -408,6 +408,77 @@ class OnboardingEndToEnd(StaticLiveServerTestCase):
             self.check("mes-offres-mission")
         self.report()
 
+    def test_first_impression_screens_at_both_widths(self):
+        """plans/2026-12-15-premiere-impression.md: the summary with its open question, « Ma recherche » with that
+        question and a proposal to remove a filter, the first sort completed with the further offers, and the
+        OpenRouter screen opening on what the criteria let through, at both widths."""
+        from datetime import timedelta
+
+        from accounts.models import SummaryStatus
+        from matching.test_suggestions import CIVIC, give_verdicts
+
+        class Maker:  # the offers of give_verdicts()
+            count = 0
+
+            def offer(self, **fields):
+                self.count += 1
+                return make_offer(source, external_id=f"p{self.count}", url=f"https://example.fr/p/{self.count}",
+                                  collected_at=timezone.now() - timedelta(hours=1), **fields)
+
+        source = make_source(name="Source du premier tri", domains=[])
+        maker = Maker()
+        criteria = {"version": 1, "offer_kind": "job",
+                    "location": {"cities": [{"name": "Lyon", "insee": "69123", "department": "69", "region": "84"}],
+                                 "distance": "30", "remote": "any", "strict": True},
+                    "contracts": {"values": ["cdi", "service_civique"], "strict": True}}
+        question = {"text": "Par « proximité », pensez-vous à la distance de chez vous ?", "sources": ["location"],
+                    "answer": ""}
+        for number, viewport in enumerate((PHONE, DESKTOP)):
+            page = self.open(viewport)
+            reading = make_finished_profile(
+                f"synthese{number}@example.fr", domains=["E"], hard_criteria=criteria,
+                summary_status=SummaryStatus.READY, summary_sentences=SUMMARY["sentences"],
+                summary_questions=[question])
+            self.signed_in(reading)
+            page.goto(self.live_server_url + "/synthese/")
+            self.screen("Voici ce que j’ai compris")
+            expect(page.locator("input[name=answer_0]")).to_be_visible()
+            self.check("synthese-question")
+            give_verdicts(maker, reading.user, 25, 1, **CIVIC)
+            page.goto(self.live_server_url + "/ma-recherche/")
+            self.screen("Ma recherche")
+            expect(page.locator(".my-search__proposal")).to_be_visible()
+            expect(page.locator(".my-search__question")).to_be_visible()
+            self.check("ma-recherche-propositions")
+
+            sorting = make_finished_profile(f"plusloin{number}@example.fr", domains=["E"], hard_criteria=criteria)
+            for value in (7, 7, 4, 4, 3):
+                Score.objects.create(user=sorting.user, offer=maker.offer(title=f"Offre à {value}"), score=value,
+                                     category=Score.Category.TO_REVIEW if value > 4 else Score.Category.DISCARDED,
+                                     reason="Une raison fictive.")
+            page.context.clear_cookies()
+            self.signed_in(sorting)
+            page.goto(self.live_server_url + "/fin/")
+            expect(page.locator(".end__sort")).to_contain_text("un peu plus loin")
+            self.check("fin-plus-loin")
+            Feedback.objects.bulk_create(
+                Feedback(user=sorting.user, offer=score.offer, verdict=Feedback.Verdict.NO)
+                for score in Score.objects.filter(user=sorting.user, score__gte=5))
+            page.goto(self.live_server_url + "/tri/")
+            expect(page.locator(".sort-card__explore").first).to_contain_text("un peu plus loin")
+            self.check("tri-plus-loin")
+
+            with override_settings(CLAUDE_ENGINE="api"):
+                connecting = make_profile(f"cle{number}@example.fr", domains=["E"], hard_criteria=criteria,
+                                          onboarding_step="mots", onboarding_completed_at=None)
+                page.context.clear_cookies()
+                self.signed_in(connecting)
+                page.goto(self.live_server_url + "/openrouter/")
+                self.screen("Connectez OpenRouter")
+                expect(page.locator(".openrouter__reach")).to_be_visible()
+                self.check("openrouter-criteres")
+        self.report()
+
     @override_settings(DEBUG=True)
     def test_style_page(self):
         """The internal style page (DEBUG only) loads at both widths; with E2E_SCREENSHOTS, a capture of each."""

@@ -12,7 +12,7 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 
 import llm
-from accounts.models import Profile, SummaryStatus, User
+from accounts.models import OpenRouterKey, Profile, SummaryStatus, User
 from accounts.testing import make_profile
 from jobs import summaries
 from jobs.testing import OfferMaker, make_offer, make_source
@@ -62,6 +62,57 @@ class OnDemandTestCase(OfferMaker, TestCase):
 
     def other_user(self, email):
         return make_profile(email, seek_text="Un poste de médiation.").user
+
+
+@override_settings(CLAUDE_ENGINE="api")
+class WithoutKeyTests(OnDemandTestCase):
+    """Under the api engine a person without a working OpenRouter key is never scored: no run, no score erased, no
+    call, whoever asks (the questionnaire's criteria screens are open without a key)."""
+
+    def setUp(self):
+        super().setUp()
+        self.asked = []
+        patcher = mock.patch.object(on_demand, "RUNNER", self.asked.append)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.kept = Score.objects.create(user=self.user, offer=self.offer(), score=7, category=Score.Category.MAYBE)
+        self.make_run(ScoringRun.State.DONE)
+
+    def key(self, **fields):
+        return OpenRouterKey.objects.create(user=self.user, encrypted_key="x", fingerprint="f" * 64, **fields)
+
+    def test_no_key_no_run_no_erasure_no_call(self):
+        before = on_demand_runs(self.user).count()
+        for after_change in (False, True):
+            self.assertEqual(self.request(after_change=after_change), on_demand.NOT_READY)
+        self.assertEqual(on_demand_runs(self.user).count(), before)
+        self.assertTrue(Score.objects.filter(pk=self.kept.pk).exists())
+        self.assertEqual((self.asked, fake.calls), ([], []))
+
+    def test_a_refused_key_is_no_key(self):
+        self.key(refused_since=timezone.now())
+        self.assertEqual(self.request(after_change=True), on_demand.NOT_READY)
+        self.assertTrue(Score.objects.filter(pk=self.kept.pk).exists())
+
+    def test_watch_around_an_edit_asks_for_nothing(self):
+        with on_demand.watch(self.user, self.profile):
+            self.profile.seek_text = "Tout autre chose."
+            self.profile.save()
+        self.assertEqual(self.asked, [])
+        self.assertTrue(Score.objects.filter(pk=self.kept.pk).exists())
+
+    def test_with_a_working_key_nothing_changes(self):
+        self.key()
+        self.assertEqual(self.request(after_change=True), on_demand.STARTED)
+        self.assertEqual(len(self.asked), 1)
+        self.assertFalse(Score.objects.filter(pk=self.kept.pk).exists())  # the bonus run drops what was not judged
+
+    def test_the_night_leaves_the_account_out(self):
+        from accounts.models import User
+
+        self.assertNotIn(self.user, User.objects.mailable())
+        self.key()
+        self.assertIn(self.user, User.objects.mailable())
 
 
 class RequestRunTests(OnDemandTestCase):

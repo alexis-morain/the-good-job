@@ -128,6 +128,23 @@ def _city(data):
     return city
 
 
+def _once(cities):
+    """`cities` without a town twice, in the order typed. The same town is the same code, or the same folded name when
+    one of the two has no code; two towns of one name with different codes stay two. The one with a code is kept."""
+    kept = []
+    for city in cities:
+        for index, other in enumerate(kept):
+            same_code = city["insee"] and city["insee"] == other["insee"]
+            same_name = fold(city["name"]) == fold(other["name"]) and not (city["insee"] and other["insee"])
+            if same_code or same_name:
+                if city["insee"] and not other["insee"]:
+                    kept[index] = city
+                break
+        else:
+            kept.append(city)
+    return kept
+
+
 def _keywords(values, name):
     _require(isinstance(values, list) and len(values) <= MAX_KEYWORDS, f"{name}: at most {MAX_KEYWORDS} words")
     words = []
@@ -157,7 +174,7 @@ def normalize(data):
         location = data["location"]
         cities = location.get("cities", [])
         _require(isinstance(cities, list) and len(cities) <= MAX_CITIES, f"at most {MAX_CITIES} cities")
-        result["location"] = {"cities": [_city(city) for city in cities],
+        result["location"] = {"cities": _once([_city(city) for city in cities]),
                               "distance": _one_of(location.get("distance"), DISTANCES, "distance"),
                               "remote": _one_of(location.get("remote"), REMOTE, "remote"),
                               "strict": _strict(location.get("strict"))}

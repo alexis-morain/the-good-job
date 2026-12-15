@@ -341,6 +341,15 @@ def save_text(profile, text):
     profile.save(update_fields=["summary_text", "updated_at"])
 
 
+def open_question(profile):
+    """The text of the first question of the summary the person has not answered, "" when none is open. The questions
+    are kept after « Ça me va »: « Ma recherche » and the first morning mail remind of it."""
+    if not has_summary(profile) or profile.summary_text.strip():
+        return ""
+    return next((question["text"] for question in profile.summary_questions if not question.get("answer", "").strip()),
+                "")
+
+
 def part_b(profile):
     """What part B is written from, to tell whether an edit changed it."""
     texts = source_texts(profile)

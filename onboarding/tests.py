@@ -530,6 +530,12 @@ class LocationScreenTests(QuestionnaireTestCase):
             {"name": "Villeurbanne", "insee": "", "department": "", "region": ""},
         ])
 
+    def test_a_town_typed_twice_is_saved_once_with_its_code(self):
+        self.post("lieu", {"city_1": "Paris", "city_2": "Paris", "city_2_insee": "75056", "city_2_department": "75",
+                           "city_3": "Boulogne-Billancourt", "distance": "city", "remote": "any"})
+        self.assertEqual([(c["name"], c["insee"]) for c in self.profile.hard_criteria["location"]["cities"]],
+                         [("Paris", "75056"), ("Boulogne-Billancourt", "")])
+
     def test_countries_abroad_and_english(self):
         self.post("lieu", {"city_1": "Lyon", "distance": "city", "remote": "any", "countries": ["GB", "BE"],
                            "english": "on"})

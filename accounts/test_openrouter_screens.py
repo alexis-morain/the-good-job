@@ -52,6 +52,39 @@ class EducationScreenTests(ScreenCase):
         self.assertNotIn("sans frais supplémentaires", text)
         self.assertEqual(response.content.decode().count('class="education__point"'), 5)
 
+    def test_it_opens_on_what_the_criteria_let_through(self):
+        from jobs.testing import make_offer, make_source
+
+        make_offer(make_source(domains=["E"]), external_id="1", url="https://example.fr/1")
+        text = plain(self.get("accounts:openrouter_connect"))
+        self.assertIn("Vos critères sont prêts.", text)
+        self.assertRegex(text, r"(Hier|Sur les 7 derniers jours|Aucune offre)")
+        self.assertLess(text.index("Vos critères sont prêts."), text.index("Cinq points avant de cliquer"))
+        self.assertIn("c’est par lui que vous réglez la lecture de votre CV, de la synthèse et de chaque offre, "
+                      "quelques centimes à chaque fois.", text)
+        self.assertNotIn("qui paie", text)
+
+    def test_the_button_comes_under_the_counter_and_again_at_the_end(self):
+        from jobs.testing import make_offer, make_source
+
+        make_offer(make_source(domains=["E"]), external_id="1", url="https://example.fr/1")
+        html = self.get("accounts:openrouter_connect").content.decode()
+        self.assertEqual(html.count("Connecter OpenRouter</button>"), 2)
+        self.assertLess(html.index("Connecter OpenRouter</button>"), html.index("Cinq points avant de cliquer"))
+        self.assertEqual(html.count("<h1"), 1)
+        self.assertEqual(html.count("Le tuto pas à pas"), 2)
+        self.assertLess(html.index("Le tuto pas à pas"), html.index("Cinq points avant de cliquer"))
+        assert_unique_ids(self, html)
+
+    def test_without_answered_criteria_or_once_connected_there_is_no_such_line(self):
+        from accounts.testing import make_profile
+
+        self.client.force_login(make_profile("fresh@example.fr", onboarding_completed_at=None).user)
+        self.assertNotIn("Vos critères sont prêts.", plain(self.get("accounts:openrouter_connect")))
+        self.client.force_login(self.user)
+        self.connect()
+        self.assertNotIn("Vos critères sont prêts.", plain(self.get("accounts:openrouter_connect")))
+
     def test_the_figures_are_dollars_in_constants(self):
         for value in (openrouter.SIGNUP_COST, openrouter.MONTH_COST_MAX, openrouter.ADVISED_CREDIT):
             self.assertRegex(value, r"^\d+(,\d+)? \$$")

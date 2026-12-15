@@ -133,6 +133,22 @@ def send_key_unreadable(day=None):
         return False
 
 
+def send_cv_failed(user_id, code, cause=""):
+    """A CV could not be analysed for a reason that is ours or the engine's (onboarding/cv.py). Only the account id, the
+    kind and the engine's fixed error line: never the file, its name nor its text. One mail per failure, within the site
+    cap of DAILY_CAP. Never raises."""
+    try:
+        now = timezone.now()
+        detail = f"Compte {user_id} : {'échec du moteur' if code == 'engine' else 'fichier illisible'}."
+        if cause:
+            detail += f" Cause : {safe(cause)}."
+        problem = _problem(f"cv:{user_id}:{now:%H%M%S%f}", "analyse de CV en échec", detail)
+        return _deliver("cv", timezone.localdate(now), [problem])
+    except Exception as exc:
+        logger.error("alert of a CV failure not sent (%s)", type(exc).__name__)
+        return False
+
+
 def _deliver(slot, day, problems):
     """One mail for the reasons not yet sent for (slot, day), unless the site cap is reached (S5)."""
     done = set(AlertSent.objects.filter(slot=slot, day=day).values_list("reason", flat=True))

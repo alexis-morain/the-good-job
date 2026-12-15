@@ -73,6 +73,7 @@ def _card(score):
         "date": timezone.localtime(offer.published_at).date().isoformat() if offer.published_at else "",
         "score": score.score, "reason": clean_text(score.reason, REASON_MAX),
         "summary": clean_text(offer.summary, SUMMARY_MAX, sentences=True), "exploration": score.is_exploration,
+        "far": score.score < deck.SHOW_MIN,
         "source": offer.source.name, "attribution": offer.attribution, "url": deck.safe_link(offer.origin_url),
         "mission": MISSION_SEPARATOR.join(offer.mission_details()),
     }

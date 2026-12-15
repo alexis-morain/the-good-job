@@ -1,13 +1,18 @@
 """After the questionnaire (sub-step 3.7): « Ma recherche », its block pages, and « Mes données »."""
+from datetime import timedelta
+
 from django.test import override_settings
 from django.utils import timezone
 
 from accounts import events
-from accounts.models import SummaryStatus
+from accounts.models import OnboardingEvent, SummaryStatus
 from config.testing import assert_french_copy, assert_unique_ids
+from jobs.testing import OfferMaker, make_source
+from matching.models import Feedback
+from matching.test_suggestions import CIVIC, NO, YES, give_verdicts
 from onboarding.test_end import LOCMEM, MY_DATA, MY_SEARCH, EndTestCase, text
 from onboarding.test_summary import CV_PROFILE
-from onboarding.testing import block_url, prefixed
+from onboarding.testing import GOOD, block_url, prefixed
 from onboarding.tests import CULTURE, CULTURE_FULL, CULTURE_JOBS, END, OTHER_FULL, url
 
 SAVED = "Modifications enregistrées."
@@ -72,6 +77,18 @@ class MySearchTests(FinishedTestCase):
         self.assertIn("J’ai compris que vous cherchez un poste où vous parlez aux publics.", green)
         self.assertIn('href="/synthese/"', green)
         self.assertNotIn("Vos réponses ont changé depuis.", green)
+
+    def test_a_question_left_open_is_recalled_with_a_way_to_answer(self):
+        html = self.page(MY_SEARCH)
+        self.assertIn("Une question de la synthèse attend votre réponse", text(html))
+        self.assertIn("Je n’ai pas bien saisi si l’accueil du public doit être au cœur du poste.", text(html))
+        self.assertIn('<a href="/synthese/">Répondre</a>', html)
+
+    def test_no_reminder_once_the_question_is_answered_or_the_text_is_the_persons_own(self):
+        self.update(summary_questions=[{**GOOD["questions"][0], "answer": "Oui."}])
+        self.assertNotIn("attend votre réponse", self.page(MY_SEARCH))
+        self.update(summary_questions=[{**GOOD["questions"][0], "answer": ""}], summary_text="Mon texte.")
+        self.assertNotIn("attend votre réponse", self.page(MY_SEARCH))
 
     def test_green_card_pending(self):
         self.update(summary_status=SummaryStatus.PENDING, summary_sentences=[])
@@ -307,3 +324,92 @@ class MyDataLearnedTests(FinishedTestCase):
         self.assertNotIn("par IA", row)
         self.assertNotIn("<script>alert(1)", html)
         self.assertIn("&lt;script&gt;alert(1)", html)
+
+
+class ProposalTests(OfferMaker, FinishedTestCase):
+    """The two buttons of « Ma recherche »."""
+
+    PAGE = MY_SEARCH
+
+    def setUp(self):
+        super().setUp()
+        self.now = timezone.now()
+        self.source = make_source(domains=[])
+        data = self.profile.hard_criteria
+        self.update(hard_criteria={**data, "contracts": {"values": ["cdi", "service_civique"], "strict": True}})
+        give_verdicts(self, self.user, 402, 19, **CIVIC)
+
+    def contracts(self):
+        return self.profile.hard_criteria["contracts"]["values"]
+
+    def test_the_proposal_shows_the_figures_and_both_buttons(self):
+        raw = self.page(MY_SEARCH)
+        html = text(raw)
+        self.assertIn("19 oui sur 402 services civiques, soit 5 %.", html)
+        self.assertNotIn("d’entre elles", html)
+        self.assertIn("Retirer les services civiques", html)
+        self.assertIn("Les garder", html)
+        self.assertIn('action="/ma-recherche/proposition/retirer/"', raw)
+        self.assertIn('action="/ma-recherche/proposition/garder/"', raw)
+
+    def test_no_proposal_without_enough_refusals(self):
+        Feedback.objects.filter(verdict=NO).update(verdict=YES)
+        self.assertNotIn("oui sur", text(self.page(MY_SEARCH)))
+
+    def test_removing_takes_the_contract_out_and_says_so_once(self):
+        response = self.client.post("/ma-recherche/proposition/retirer/", {"categorie": "contract:service_civique"})
+        self.assertRedirects(response, self.PAGE, fetch_redirect_response=False)
+        self.assertEqual(self.contracts(), ["cdi"])
+        html = text(self.page(MY_SEARCH))
+        self.assertIn("J’ai retiré les services civiques de votre recherche.", html)
+        self.assertNotIn("oui sur", html)
+        self.assertNotIn("J’ai retiré", text(self.page(MY_SEARCH)))
+        self.assertTrue(OnboardingEvent.objects.filter(user=self.user, name=events.SUGGESTION_ACCEPTED,
+                                                       details={"category": "contract:service_civique"}).exists())
+
+    def test_a_key_that_is_not_offered_changes_nothing(self):
+        for key in ("contract:cdi", "english", "country:BE", "", "contract:nonsense"):
+            self.client.post("/ma-recherche/proposition/retirer/", {"categorie": key})
+        self.assertEqual(self.contracts(), ["cdi", "service_civique"])
+        self.assertFalse(OnboardingEvent.objects.filter(name=events.SUGGESTION_ACCEPTED).exists())
+
+    def test_keeping_hides_the_proposal_for_thirty_days_and_keeps_the_filter(self):
+        response = self.client.post("/ma-recherche/proposition/garder/", {"categorie": "contract:service_civique"})
+        self.assertRedirects(response, self.PAGE, fetch_redirect_response=False)
+        self.assertEqual(self.contracts(), ["cdi", "service_civique"])
+        self.assertNotIn("oui sur", text(self.page(MY_SEARCH)))
+        OnboardingEvent.objects.filter(name=events.SUGGESTION_DISMISSED).update(
+            created_at=timezone.now() - timedelta(days=31))
+        self.assertIn("19 oui sur 402 services civiques", text(self.page(MY_SEARCH)))
+
+    def test_both_are_post_only_and_for_the_signed_in(self):
+        for path in ("retirer", "garder"):
+            self.assertEqual(self.client.get(f"/ma-recherche/proposition/{path}/").status_code, 405)
+        self.client.logout()
+        self.assertEqual(self.client.post("/ma-recherche/proposition/retirer/", {"categorie": "english"}).status_code,
+                         302)
+
+
+class DisconnectedEditTests(OfferMaker, FinishedTestCase):
+    """The checker's case: a run already happened, the key was disconnected, a criteria screen (open without a key)
+    is posted. Nothing is asked, erased or called."""
+
+    def test_posting_conditions_without_a_key_scores_nothing(self):
+        from matching.models import Score, ScoringRun
+
+        self.now = timezone.now()
+        self.source = make_source(domains=[])
+        kept = Score.objects.create(user=self.user, offer=self.offer(), score=7, category=Score.Category.MAYBE)
+        ScoringRun.objects.create(user=self.user, kind=ScoringRun.Kind.ON_DEMAND, state=ScoringRun.State.DONE)
+        runs = ScoringRun.objects.count()
+        with override_settings(CLAUDE_ENGINE="api"):
+            from unittest import mock
+
+            from matching import on_demand
+
+            with mock.patch.object(on_demand, "RUNNER") as runner:
+                response = self.client.post(url("conditions"), {**CULTURE["conditions"], "floor": "30000"})
+        self.assertEqual(response.status_code, 302)
+        runner.assert_not_called()
+        self.assertEqual(ScoringRun.objects.count(), runs)
+        self.assertTrue(Score.objects.filter(pk=kept.pk).exists())

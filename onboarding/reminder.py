@@ -54,6 +54,7 @@ def remind(profile):
     code or the mail did not go out (no reminder_sent then, and the day after, the person no longer qualifies)."""
     email = profile.user.email
     minutes = minutes_left(profile)
+    needs_key = openrouter.must_connect(profile.user)
 
     def send(code, link_path):
         # Last look before the mail leaves (E10): the person may have unsubscribed or left since due().
@@ -63,7 +64,8 @@ def remind(profile):
         return mail.send("reminder", email, {
             "code": auth.group_code(code), "link": settings.SITE_URL + link_path,
             "code_minutes": auth.CODE_TTL_MINUTES, "minutes": minutes,
-            "needs_openrouter": openrouter.must_connect(profile.user), "home_url": settings.SITE_URL + "/",
+            "needs_openrouter": needs_key, "at_connect": needs_key and flow.criteria_done(profile),
+            "home_url": settings.SITE_URL + "/",
             "unsubscribe_url": unsubscribe.unsubscribe_url(profile.user),
         }, headers=unsubscribe.mail_headers(profile.user))
 

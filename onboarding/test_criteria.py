@@ -90,6 +90,51 @@ class NormalizeTests(SimpleTestCase):
                          [{"name": "Lyon", "insee": "", "department": "", "region": ""}])
 
 
+def _located(*cities):
+    return {"version": 1, "location": {"cities": list(cities), "distance": "30", "remote": "any", "strict": True}}
+
+
+def _city(name, insee="", department="", region=""):
+    return {"name": name, "insee": insee, "department": department, "region": region}
+
+
+class CitiesOnceTests(SimpleTestCase):
+    """A town typed twice is kept once, with its code (the profile of 15/12: « Paris » without code, then with)."""
+
+    def cities(self, *cities):
+        return criteria.normalize(_located(*cities))["location"]["cities"]
+
+    def test_the_same_town_with_and_without_code_keeps_the_one_with_the_code(self):
+        paris = _city("Paris", "75056", "75", "11")
+        boulogne = _city("Boulogne-Billancourt", "92012")
+        self.assertEqual(self.cities(_city("Paris"), paris, boulogne), [paris, boulogne])
+        self.assertEqual(self.cities(paris, _city("Paris")), [paris])
+
+    def test_same_code_is_the_same_town_whatever_the_spelling(self):
+        self.assertEqual(self.cities(_city("Paris", "75056"), _city("PARIS 1er", "75056")), [_city("Paris", "75056")])
+
+    def test_names_are_compared_folded(self):
+        self.assertEqual(self.cities(_city("Saint-Étienne"), _city("saint etienne", "42218")),
+                         [_city("saint etienne", "42218")])
+
+    def test_two_towns_of_the_same_name_with_different_codes_stay_two(self):
+        saint_denis = [_city("Saint-Denis", "93066"), _city("Saint-Denis", "97411")]
+        self.assertEqual(self.cities(*saint_denis), saint_denis)
+
+    def test_two_codeless_towns_of_the_same_name_are_one(self):
+        self.assertEqual(self.cities(_city("Lyon"), _city("lyon")), [_city("Lyon")])
+
+    def test_order_is_kept_and_the_limit_counts_what_was_typed(self):
+        self.assertEqual([c["name"] for c in self.cities(_city("Lyon"), _city("Paris"), _city("lyon", "69123"))],
+                         ["lyon", "Paris"])
+        with self.assertRaises(ValueError):
+            self.cities(*[_city(name) for name in "ABCD"])
+
+    def test_normalizing_twice_changes_nothing(self):
+        once = criteria.normalize(_located(_city("Paris"), _city("Paris", "75056")))
+        self.assertEqual(criteria.normalize(once), once)
+
+
 class DefaultContractsTests(SimpleTestCase):
     def test_follow_the_offer_kind(self):
         self.assertEqual(criteria.default_contracts(["M18"], "job"), ["cdi", "cdd"])

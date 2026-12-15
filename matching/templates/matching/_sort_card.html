@@ -1,5 +1,7 @@
 {# One sheet. The script clones it for the other cards and fills every data-field / data-if with textContent. #}
 <article class="card card--sheet sort-card" aria-labelledby="sort-title-{{ card.id }}">
+  <p class="sort-card__explore" data-if="far"
+     {% if not card.far %}hidden{% endif %}>Peut-être : un peu plus loin de votre recherche</p>
   <p class="sort-card__explore" data-if="exploration"
      {% if not card.exploration %}hidden{% endif %}>Une piste à côté</p>
   <h2 class="sort-card__title" id="sort-title-{{ card.id }}" tabindex="-1"

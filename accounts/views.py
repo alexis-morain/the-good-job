@@ -6,6 +6,7 @@ from django.db import IntegrityError
 from django.http import HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.debug import sensitive_variables
 from django.views.decorators.http import require_GET, require_http_methods, require_POST, require_safe
@@ -32,13 +33,13 @@ OUTLOOK = ("Ouvrir Outlook", "https://outlook.live.com/mail/")
 
 def after_login_url(user):
     """Where a signed-in person goes. Computed here only: no `next` parameter is ever followed.
-    The OpenRouter connection first when it is required (api engine, no key); then, once the questionnaire is over,
-    the sort page; the questionnaire where it stopped otherwise."""
+    The criteria screens first, then the OpenRouter connection when it is required (api engine, no key) and the criteria
+    are answered; once the questionnaire is over, the sort page; the questionnaire where it stopped otherwise."""
     from onboarding import flow  # the onboarding app builds on accounts: imported here, not at module level
 
-    if openrouter.must_connect(user):
-        return reverse("accounts:openrouter_connect")
     profile = Profile.objects.filter(user_id=user.pk).first()
+    if openrouter.must_connect(user) and profile is not None and flow.criteria_done(profile):
+        return reverse("accounts:openrouter_connect")
     if profile is not None and flow.is_finished(profile):
         return reverse("matching:sort")
     return reverse("onboarding:start")
@@ -242,12 +243,28 @@ def signed_in(view):
     return wrapped
 
 
+def _reach(user):
+    """What the person's criteria let through, as the questionnaire's counter says it (local, free): the line shown at
+    the head of the connection screen. None without answered criteria, or before the database holds an offer."""
+    from jobs.filters import counter_text
+    from onboarding import criteria, flow  # the onboarding app builds on accounts: imported here, not at module level
+
+    profile = Profile.objects.filter(user_id=user.pk).first()
+    if profile is None or not flow.criteria_done(profile):
+        return None
+    try:
+        return counter_text(criteria.normalize(profile.hard_criteria), timezone.now(), profile.domains)
+    except ValueError:  # criteria out of shape: the screen shows without the line
+        return None
+
+
 @signed_in
 @require_safe
 def openrouter_connect(request):
     """The connection screen: the education screen with the button, or the state of the key once connected."""
     row = OpenRouterKey.objects.filter(user_id=request.user.pk).first()
     return render(request, "accounts/openrouter_connect.html", {
+        "reach": None if row else _reach(request.user),
         "connected": row is not None, "connected_at": row and row.connected_at,
         "refused": bool(row and row.refused_since), "key_url": row and openrouter.key_url(row.fingerprint),
         "signup_cost": openrouter.SIGNUP_COST, "month_cost": openrouter.MONTH_COST_MAX,

@@ -13,6 +13,10 @@ Notes générées par IA, la décision vous appartient.
 Pour élargir ou changer vos critères, ouvrez « Ma recherche » :
 {{ my_search_url }}
 {% endif %}
+{% if open_question %}
+Une question de votre synthèse attend votre réponse, dans « Ma recherche » :
+{{ my_search_url }}
+{% endif %}
 Pour ne plus recevoir ces mails :
 {{ unsubscribe_url }}
 

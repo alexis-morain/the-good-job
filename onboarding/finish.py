@@ -68,14 +68,15 @@ def rendezvous(start, now=None):
 
 
 def first_sort(user):
-    """The first sort as the end screen shows it: {"state": "running"}, {"state": "ready", "count": n} (offers
-    waiting, whatever the run: they are never hidden), {"state": "empty"} (a finished run found nothing), or None."""
+    """The first sort as the end screen shows it: {"state": "running"}, {"state": "ready", "count": n, "close": c,
+    "further": f} (offers waiting, whatever the run: they are never hidden; `further` are the ones just under the
+    threshold that complete a thin first sort), {"state": "empty"} (a finished run found nothing), or None."""
     run = on_demand.latest_run(user)
     if run is not None and run.state == ScoringRun.State.RUNNING:
         return {"state": "running"}
-    count = deck.deck_count(user, timezone.now())
-    if count:
-        return {"state": "ready", "count": count}
+    close, further = deck.deck_counts(user, timezone.now())
+    if close + further:
+        return {"state": "ready", "count": close + further, "close": close, "further": further}
     if run is not None and run.state in (ScoringRun.State.DONE, ScoringRun.State.PARTIAL):
         return {"state": "empty"}
     return None

@@ -1,5 +1,6 @@
 """The end of the questionnaire (sub-step 3.7): the appointment screen, the welcome mail and where sign-in leads."""
 import datetime as dt
+import json
 import re
 from html import unescape
 from unittest import mock
@@ -192,7 +193,7 @@ class FirstSortTests(EndTestCase):
     RUNNING = "Je note vos premières offres. Cette page se met à jour toute seule."
     EMPTY = "Je n’ai rien trouvé d’assez proche dans les offres du mois. Je cherche chaque nuit."
 
-    def sort_end(self, state=None, scored=0, ago=dt.timedelta(minutes=1)):
+    def sort_end(self, state=None, scored=0, ago=dt.timedelta(minutes=1), further=0):
         """« Ça me va », the run it asked for replaced by one in `state` (none for None), `scored` scores, then the
         end screen. Returns its HTML."""
         self.client.post(VALIDATE)
@@ -202,11 +203,32 @@ class FirstSortTests(EndTestCase):
                                       started_at=timezone.now() - ago)
         for number in range(scored):
             self.score(number)
+        for number in range(further):
+            self.score(100 + number, 4)
         return self.page(END)
 
-    def score(self, number):
+    def score(self, number, value=7):
         offer = make_offer(make_source(domains=[]), external_id=str(number), url=f"https://example.fr/{number}")
-        Score.objects.create(user=self.user, offer=offer, score=7, category=Score.Category.TO_REVIEW)
+        Score.objects.create(user=self.user, offer=offer, score=value, category=Score.Category.TO_REVIEW)
+
+    def test_thin_first_sort_is_completed_and_the_count_stays_honest(self):
+        html = self.sort_end(ScoringRun.State.DONE, scored=3, further=20)
+        page = text(html)
+        self.assertIn("J’ai noté 3 offres assez proches de votre recherche, et 7 un peu plus loin, marquées « peut-être » : vos avis m’aident à mieux viser.", page)
+        self.assertNotIn("Elles sont", page)
+        self.assertRegex(html, r'Trier mes 10 premières offres</a>')
+
+    def test_first_sort_with_only_further_offers(self):
+        page = text(self.sort_end(ScoringRun.State.DONE, further=1))
+        self.assertIn("Rien d’assez proche de votre recherche pour l’instant, mais j’ai noté 1 offre un peu plus loin, marquée « peut-être » : vos avis m’aident à mieux viser.",
+                      page)
+
+    def test_the_sort_page_marks_the_further_cards(self):
+        self.sort_end(ScoringRun.State.DONE, scored=1, further=1)
+        html = self.page("/tri/")
+        cards = json.loads(re.search(r'<script id="cards" type="application/json">(.*?)</script>', html, re.S)[1])
+        self.assertEqual([card["far"] for card in cards], [False, True])
+        self.assertIn("Peut-être : un peu plus loin de votre recherche</p>", html)  # the sheet the script clones
 
     def test_running(self):
         html = self.sort_end(RUNNING)

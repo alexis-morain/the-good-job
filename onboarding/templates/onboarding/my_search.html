@@ -4,12 +4,36 @@
 <div class="my-search">
   {% if saved %}
   <p class="notice my-search__saved" role="status">{% icon "check" %}Modifications enregistrées.</p>{% endif %}
+  {% if removed %}
+  <p class="notice my-search__saved" role="status">{% icon "check" %}J’ai retiré {{ removed }} de votre recherche.</p>{% endif %}
   <h1 class="my-search__title">Ma recherche</h1>
   <p class="question__why">Ce que le tri lit chaque nuit. Modifiez une réponse, ou tout un bloc sur une page.</p>
   {% if no_poste %}
   <p class="notice my-search__poste">{% icon "alert" %}<span>Précisez le poste que vous cherchez :
     le tri lira les offres de ce poste.
     <a href="{% url 'onboarding:step' 'recherche' %}?retour=ma-recherche">Écrire mon poste</a></span></p>
+  {% endif %}
+  {% for proposal in proposals %}
+  {# A filter their verdicts keep refusing: figures, then one click (matching/suggestions.py). #}
+  <section class="notice my-search__proposal" aria-labelledby="proposal-{{ forloop.counter }}">
+    <h2 class="my-search__proposal-title" id="proposal-{{ forloop.counter }}">{{ proposal.yes }} oui sur {{ proposal.total }} {{ proposal.phrase }}, soit {{ proposal.percent }} %.</h2>
+    <p>Retirer ce filtre de votre recherche allège votre tri.</p>
+    <div class="my-search__proposal-actions">
+      <form method="post" action="{% url 'onboarding:suggestion_accept' %}">
+        {% csrf_token %}<input type="hidden" name="categorie" value="{{ proposal.key }}">
+        <button class="button" type="submit">Retirer {{ proposal.removal }}</button>
+      </form>
+      <form method="post" action="{% url 'onboarding:suggestion_dismiss' %}">
+        {% csrf_token %}<input type="hidden" name="categorie" value="{{ proposal.key }}">
+        <button class="button button--secondary" type="submit">Les garder</button>
+      </form>
+    </div>
+  </section>
+  {% endfor %}
+  {% if open_question %}
+  <p class="notice my-search__question">{% icon "alert" %}<span>Une question de la synthèse attend votre réponse :
+    « {{ open_question }} »
+    <a href="{% url 'onboarding:summary' %}">Répondre</a></span></p>
   {% endif %}
   {# The file kept open: the same cards as the summary screen, denser, each block with its own page. #}
   <div class="summary__cards my-search__cards">

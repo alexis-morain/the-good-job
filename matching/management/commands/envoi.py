@@ -15,7 +15,7 @@ from accounts.models import User
 from matching import delivery
 from matching.models import Delivery, Score
 from matching.selection import active_profiles
-from onboarding import schedule
+from onboarding import schedule, summary
 
 logger = logging.getLogger(__name__)
 
@@ -77,6 +77,9 @@ class Command(BaseCommand):
         try:
             context = {**delivery.context(picked, delivery.read_tonight(user)),
                        "unsubscribe_url": unsubscribe.unsubscribe_url(user)}
+            # The first mail only: a question of the summary still waiting for a reply (the link is « Ma recherche »).
+            if not Delivery.objects.filter(user=user).exclude(pk=reservation.pk).exists():
+                context["open_question"] = summary.open_question(user.profile)
             # Last look before the mail leaves (E10): the person may have unsubscribed or left since the reservation.
             if not User.objects.mailable().filter(pk=user.pk).exists():
                 reservation.delete()
